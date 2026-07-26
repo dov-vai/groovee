@@ -12,7 +12,7 @@ import { config } from "../wailsjs/go/models";
 const fmt = (v: number) => String(Math.round(v * 100) / 100);
 
 // Theme presets, with a CSS gradient for the swatch preview.
-const THEMES = [
+const THEMES: { key: string; name: string; css: string; icon?: string }[] = [
   { key: "vu", name: "VU", css: "linear-gradient(160deg,#22c55e,#eab308,#ef4444)" },
   { key: "fire", name: "Fire", css: "linear-gradient(160deg,#ef4444,#f97316,#fde047)" },
   { key: "ocean", name: "Ocean", css: "linear-gradient(160deg,#22d3ee,#3b82f6,#1e3a8a)" },
@@ -22,6 +22,7 @@ const THEMES = [
   { key: "vapor", name: "Vapor", css: "linear-gradient(160deg,#ec4899,#22d3ee,#a855f7,#f97316)" },
   { key: "gem", name: "Gem", css: "linear-gradient(160deg,#059669,#2563eb,#9333ea,#e11d48)" },
   { key: "white", name: "White", css: "linear-gradient(160deg,#ffffff,#ffffff)" },
+  { key: "album", name: "Album", css: "", icon: "disc" },
 ];
 
 let themeKey = "vu"; // "vu" | "fire" | "ocean" | "rainbow" | "custom"
@@ -173,17 +174,17 @@ const rows = (id: string) => [...$(id).children] as HTMLElement[];
 function renderThemes(): void {
   const box = $("a-theme");
   box.replaceChildren();
-  for (const t of THEMES) box.appendChild(swatch(t.key, t.name, t.css));
-  box.appendChild(swatch("custom", "Custom", ""));
+  for (const t of THEMES) box.appendChild(swatch(t.key, t.name, t.css, t.icon));
+  box.appendChild(swatch("custom", "Custom", "", "droplet"));
   const custom = themeKey === "custom";
   $("a-custom").hidden = !custom;
   if (custom && $("a-stops").children.length === 0) renderStops(["#00ff00", "#ff0000"]);
 }
-function swatch(key: string, name: string, css: string): HTMLElement {
+function swatch(key: string, name: string, css: string, iconName?: string): HTMLElement {
   const div = el(`<div class="swatch"><div class="dot"></div><div class="name"></div></div>`);
   const dot = div.querySelector<HTMLDivElement>(".dot")!;
-  if (css) dot.style.backgroundImage = css;
-  else { dot.classList.add("custom"); dot.innerHTML = icon("droplet"); }
+  if (iconName) { dot.classList.add("custom"); dot.innerHTML = icon(iconName); }
+  else if (css) dot.style.backgroundImage = css;
   div.querySelector<HTMLDivElement>(".name")!.textContent = name;
   if (key === themeKey) div.classList.add("sel");
   div.onclick = () => { themeKey = key; renderThemes(); };

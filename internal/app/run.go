@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/dov-vai/govee-sync/internal/albumart"
 	"github.com/dov-vai/govee-sync/internal/audio"
 	"github.com/dov-vai/govee-sync/internal/config"
 	"github.com/dov-vai/govee-sync/internal/govee"
@@ -100,7 +101,7 @@ func runAudio(ctx context.Context, cfg config.Config, c govee.SyncTarget) error 
 		}
 		defer cap.Close()
 
-		src := &audio.BassBounce{Meter: cap, Theme: buildTheme(bb.Theme)}
+		src := &audio.BassBounce{Meter: cap, Theme: buildTheme(ctx, bb.Theme)}
 		return stream(ctx, c, src, ledsync.Options{FPS: a.FPS, DeltaThreshold: 2})
 	default:
 		return fmt.Errorf("unknown audio effect %q", a.Effect)
@@ -137,8 +138,9 @@ func toBarEdges(m []config.BarMapping) []screen.BarEdge {
 }
 
 // buildTheme resolves a theme config to a palette. A custom gradient wins over a
-// preset; unknown or empty presets fall back to VU.
-func buildTheme(t config.Theme) palette.Palette {
+// preset; unknown or empty presets fall back to VU. ctx bounds any live palette
+// (album art) that runs a background watcher for the effect's lifetime.
+func buildTheme(ctx context.Context, t config.Theme) palette.Palette {
 	if len(t.Gradient) > 0 {
 		stops := make([]govee.RGB, 0, len(t.Gradient))
 		for _, hex := range t.Gradient {
@@ -167,6 +169,8 @@ func buildTheme(t config.Theme) palette.Palette {
 		return palette.Gem
 	case "white":
 		return palette.White
+	case "album":
+		return albumart.New(ctx)
 	default: // "vu" and anything unrecognized
 		return palette.VU
 	}

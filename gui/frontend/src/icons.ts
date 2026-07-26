@@ -15,6 +15,7 @@ const PATHS: Record<string, string> = {
   monitor: `<rect x="3" y="4" width="18" height="12" rx="1.5"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/>`,
   waveform: `<line x1="4" y1="10" x2="4" y2="14"/><line x1="8" y1="7" x2="8" y2="17"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="16" y1="8" x2="16" y2="16"/><line x1="20" y1="10" x2="20" y2="14"/>`,
   droplet: `<path d="M12 3.5s6 6 6 10.5a6 6 0 0 1-12 0C6 9.5 12 3.5 12 3.5Z"/>`,
+  disc: `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.3"/>`,
   spinner: `<path d="M12 3a9 9 0 1 0 9 9"/>`,
 };
 
