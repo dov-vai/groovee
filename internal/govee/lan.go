@@ -90,7 +90,11 @@ func (c *LANController) SetColor(col RGB) error {
 }
 
 func (c *LANController) SetColorTemperature(kelvin int) error {
+	// Send the equivalent RGB alongside the Kelvin value, mirroring Govee
+	// Desktop: firmware that reads the RGB then renders the correct white.
+	col := KelvinToRGB(kelvin)
 	return c.send(newCommand("colorwc", map[string]any{
+		"color":            map[string]uint8{"r": col.R, "g": col.G, "b": col.B},
 		"colorTemInKelvin": kelvin,
 	}))
 }

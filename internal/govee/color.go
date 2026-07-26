@@ -26,3 +26,40 @@ func HSV(h float64) RGB {
 	}
 	return RGB{R: uint8(r * 255), G: uint8(g * 255), B: uint8(b * 255)}
 }
+
+// KelvinToRGB approximates an sRGB color for a white color temperature in
+// Kelvin, using Tanner Helland's widely-used piecewise fit. Govee's colorwc
+// carries this RGB alongside the Kelvin value so firmware that reads the RGB
+// renders the right white.
+func KelvinToRGB(kelvin int) RGB {
+	temp := float64(clamp(kelvin, 1000, 40000)) / 100.0
+
+	var r, g, b float64
+	if temp <= 66 {
+		r = 255
+		g = 99.4708025861*math.Log(temp) - 161.1195681661
+	} else {
+		r = 329.698727446 * math.Pow(temp-60, -0.1332047592)
+		g = 288.1221695283 * math.Pow(temp-60, -0.0755148492)
+	}
+	switch {
+	case temp >= 66:
+		b = 255
+	case temp <= 19:
+		b = 0
+	default:
+		b = 138.5177312231*math.Log(temp-10) - 305.0447927307
+	}
+
+	return RGB{R: clampByte(r), G: clampByte(g), B: clampByte(b)}
+}
+
+func clampByte(v float64) uint8 {
+	if v < 0 {
+		return 0
+	}
+	if v > 255 {
+		return 255
+	}
+	return uint8(v + 0.5)
+}
