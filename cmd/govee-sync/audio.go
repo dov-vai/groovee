@@ -29,7 +29,7 @@ func runAudio(args []string) error {
 	defer c.Close()
 
 	fmt.Println("Capturing system audio (default sink monitor)...")
-	cap, err := audio.Open()
+	cap, err := audio.Open(audio.Options{})
 	if err != nil {
 		return err
 	}

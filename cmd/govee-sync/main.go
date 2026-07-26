@@ -36,6 +36,8 @@ func main() {
 		err = runScreen(os.Args[2:])
 	case "audio":
 		err = runAudio(os.Args[2:])
+	case "daemon":
+		err = runDaemon(os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 		return
@@ -64,6 +66,10 @@ Usage:
   govee-sync seglayout <ip> [count]   Show bold colors per segment to count zones
   govee-sync screen <ip> [model]      Mirror monitor edges onto the bars (Wayland)
   govee-sync audio <ip> [model]       Bass-bounce from system audio
+  govee-sync daemon                   Run the tray daemon (reacts to the config file)
+
+The config window is the separate govee-sync-gui binary (see gui/README.md),
+launched from the daemon's tray.
 
 Tip: enable "LAN Control" for the device in the Govee Home app.
 `)

@@ -20,7 +20,11 @@ type Layout struct {
 	Bars     []Bar // physical pieces, in frame order
 }
 
-// Layout returns the physical layout for this controller's device.
+// Layout returns the physical layout for this controller's device. An explicit
+// override set via WithLayout takes precedence over the model's catalog entry.
 func (c *LANController) Layout() Layout {
+	if c.layout != nil {
+		return *c.layout
+	}
 	return LayoutFor(c.device.Model, c.segments)
 }

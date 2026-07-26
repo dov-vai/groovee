@@ -1,0 +1,222 @@
+// Package config defines the on-disk configuration the GUI writes and the daemon
+// reacts to. It's organized by sync mode: video{} and audio{} each hold that
+// mode's own settings (including its frame rate); only the active mode runs, but
+// both are retained so switching modes keeps their tuning.
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// Config is the whole configuration document.
+type Config struct {
+	Device Device        `json:"device"`
+	Mode   string        `json:"mode"` // "off" | "video" | "audio"
+	Video  Video         `json:"video"`
+	Audio  Audio         `json:"audio"`
+	Layout *LayoutConfig `json:"layout,omitempty"` // optional geometry override
+}
+
+// Device identifies the target light.
+type Device struct {
+	IP    string `json:"ip"`
+	Model string `json:"model"` // selects segment count + bar layout from the catalog
+}
+
+// Video is the screen-mirroring mode: sample the monitor edges onto the bars.
+type Video struct {
+	FPS          int          `json:"fps"`          // capture + stream rate
+	EdgeFrac     float64      `json:"edgeFrac"`     // fraction of width sampled inward from each edge
+	Smoothing    float64      `json:"smoothing"`    // EMA factor (0,1]
+	Saturation   float64      `json:"saturation"`   // >1 pops
+	GammaCorrect bool         `json:"gammaCorrect"` // average edge pixels in linear light
+	Mapping      []BarMapping `json:"mapping"`      // per-bar screen-edge assignment/orientation
+}
+
+// Audio is the audio-reactive mode. It picks one audio Effect and holds each
+// effect's settings; Source is the shared capture input.
+type Audio struct {
+	FPS        int        `json:"fps"`    // stream rate
+	Source     string     `json:"source"` // "" = default sink monitor, else a monitor name
+	Effect     string     `json:"effect"` // "bassBounce" (more later)
+	BassBounce BassBounce `json:"bassBounce"`
+}
+
+// BarMapping assigns a physical bar (by index) to a screen edge and direction.
+type BarMapping struct {
+	Edge string `json:"edge"` // "left" | "right"
+	Flip bool   `json:"flip"` // reverse segment order along the bar
+}
+
+// BassBounce tunes the bass-bounce audio effect.
+type BassBounce struct {
+	Attack       float64 `json:"attack"`       // envelope rise smoothing
+	Release      float64 `json:"release"`      // envelope fall smoothing (the "bounce")
+	BassCutoffHz float64 `json:"bassCutoffHz"` // low-pass corner for the bass band
+	Gain         float64 `json:"gain"`         // manual multiplier on the auto-gained level
+	Theme        Theme   `json:"theme"`        // this effect's color theme
+}
+
+// Theme selects a color palette, either a named preset or a custom gradient.
+type Theme struct {
+	Preset   string   `json:"preset,omitempty"`   // "vu" | "fire" | "ocean" | "rainbow"
+	Gradient []string `json:"gradient,omitempty"` // custom hex stops, e.g. ["#00ff00","#ff0000"]
+}
+
+// LayoutConfig overrides the model's catalog geometry.
+type LayoutConfig struct {
+	Segments int         `json:"segments"`
+	Bars     []BarConfig `json:"bars"`
+}
+
+// BarConfig is one physical bar in a layout override.
+type BarConfig struct {
+	Start int `json:"start"`
+	Count int `json:"count"`
+}
+
+// Default returns a sensible starting configuration (syncing off).
+func Default() Config {
+	return Config{
+		Device: Device{Model: "H6046"},
+		Mode:   "off",
+		Video: Video{
+			FPS:          30,
+			EdgeFrac:     0.15,
+			Smoothing:    0.5,
+			Saturation:   1.2,
+			GammaCorrect: false,
+			Mapping: []BarMapping{
+				{Edge: "left", Flip: false},
+				{Edge: "right", Flip: false},
+			},
+		},
+		Audio: Audio{
+			FPS:    30,
+			Source: "",
+			Effect: "bassBounce",
+			BassBounce: BassBounce{
+				Attack:       0.28,
+				Release:      0.05,
+				BassCutoffHz: 150,
+				Gain:         1.0,
+				Theme:        Theme{Preset: "vu"},
+			},
+		},
+	}
+}
+
+// Path returns the config file path ($XDG_CONFIG_HOME/govee-sync/config.json).
+func Path() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "govee-sync", "config.json"), nil
+}
+
+// Load reads the config at Path. A missing file is not an error: it returns the
+// Default config, so a fresh install runs without any file present.
+func Load() (Config, error) {
+	path, err := Path()
+	if err != nil {
+		return Config{}, err
+	}
+	return LoadFrom(path)
+}
+
+// LoadFrom reads the config from a specific path (missing file → Default).
+func LoadFrom(path string) (Config, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return Default(), nil
+	}
+	if err != nil {
+		return Config{}, err
+	}
+	// Start from Default so fields absent in the file keep sane values.
+	cfg := Default()
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return Config{}, fmt.Errorf("parsing %s: %w", path, err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+// Save writes the config to Path atomically (temp file + rename), so a watcher
+// never observes a partially written file.
+func Save(cfg Config) error {
+	path, err := Path()
+	if err != nil {
+		return err
+	}
+	return SaveTo(path, cfg)
+}
+
+// SaveTo writes the config to a specific path atomically.
+func SaveTo(path string, cfg Config) error {
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.json.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName) // no-op once renamed
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
+}
+
+// Validate reports whether the config can be built into a running pipeline.
+func (c Config) Validate() error {
+	switch c.Mode {
+	case "off", "video", "audio":
+	default:
+		return fmt.Errorf("unknown mode %q", c.Mode)
+	}
+	if c.Mode != "off" && c.Device.IP == "" {
+		return fmt.Errorf("mode %q needs a device IP", c.Mode)
+	}
+	if c.Video.FPS < 0 || c.Audio.FPS < 0 {
+		return fmt.Errorf("fps must be >= 0")
+	}
+	if c.Mode == "audio" {
+		switch c.Audio.Effect {
+		case "bassBounce":
+		default:
+			return fmt.Errorf("unknown audio effect %q", c.Audio.Effect)
+		}
+	}
+	if c.Layout != nil {
+		if c.Layout.Segments <= 0 {
+			return fmt.Errorf("layout.segments must be > 0")
+		}
+		for i, b := range c.Layout.Bars {
+			if b.Count <= 0 || b.Start < 0 {
+				return fmt.Errorf("layout.bars[%d] invalid", i)
+			}
+		}
+	}
+	return nil
+}

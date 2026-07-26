@@ -17,10 +17,12 @@ const DefaultSegmentCount = 10
 // It implements SyncTarget (Controller + SegmentStreamer). Create one with
 // NewLANController and Close it when done.
 type LANController struct {
-	device   Device
-	conn     *net.UDPConn
-	addr     *net.UDPAddr
-	segments int
+	device     Device
+	conn       *net.UDPConn
+	addr       *net.UDPAddr
+	segments   int
+	layout     *Layout // optional explicit override of the model's catalog geometry
+	listenPort int     // local UDP port to bind (0 = ephemeral)
 }
 
 // Option configures a LANController at construction time.
@@ -36,6 +38,32 @@ func WithSegmentCount(n int) Option {
 	}
 }
 
+// WithLayout overrides the model's catalog geometry with an explicit layout.
+// It also sets the segment count to the layout's total so frames are sized to
+// match. Invalid layouts (no segments) are ignored.
+func WithLayout(l Layout) Option {
+	return func(c *LANController) {
+		if l.Segments <= 0 || l.Segments > MaxSegments {
+			return
+		}
+		lc := l
+		c.layout = &lc
+		c.segments = l.Segments
+	}
+}
+
+// WithListenPort sets the local UDP port to bind. The default is ListenPort
+// (4002), where the device sends status replies. Pass 0 for an ephemeral port
+// when only sending fire-and-forget commands (e.g. a one-off brightness change),
+// so it doesn't contend for :4002 with a running daemon.
+func WithListenPort(port int) Option {
+	return func(c *LANController) {
+		if port >= 0 && port <= 65535 {
+			c.listenPort = port
+		}
+	}
+}
+
 // NewLANController opens a UDP socket for talking to the given device.
 // Call Close when done.
 func NewLANController(device Device, opts ...Option) (*LANController, error) {
@@ -46,20 +74,21 @@ func NewLANController(device Device, opts ...Option) (*LANController, error) {
 	if ip == nil {
 		return nil, fmt.Errorf("invalid device IP %q", device.IP)
 	}
-	// Bind to the listen port so status replies (sent to :4002) reach us.
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: ListenPort})
-	if err != nil {
-		return nil, fmt.Errorf("binding UDP port %d: %w", ListenPort, err)
-	}
 	c := &LANController{
-		device:   device,
-		conn:     conn,
-		addr:     &net.UDPAddr{IP: ip, Port: device.controlPort()},
-		segments: SegmentCountFor(device.Model), // known models auto-configure
+		device:     device,
+		addr:       &net.UDPAddr{IP: ip, Port: device.controlPort()},
+		segments:   SegmentCountFor(device.Model), // known models auto-configure
+		listenPort: ListenPort,
 	}
 	for _, opt := range opts {
-		opt(c)
+		opt(c) // options (incl. listen port) apply before we bind
 	}
+	// Bind the listen port so status replies (sent to :4002) reach us.
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: c.listenPort})
+	if err != nil {
+		return nil, fmt.Errorf("binding UDP port %d: %w", c.listenPort, err)
+	}
+	c.conn = conn
 	return c, nil
 }
 

@@ -26,29 +26,67 @@ type Meter interface {
 
 const (
 	sampleRate   = 48000
-	chunkSamples = 512 // ~10.7ms analysis window
-
-	bassCutoffHz = 150.0  // low-pass corner for "bass"
+	chunkSamples = 512    // ~10.7ms analysis window
 	peakDecay    = 0.9975 // per-chunk auto-gain reference decay (~slow)
 	silenceFloor = 0.001  // RMS below this is treated as silence
 
+	// Defaults for the tunable knobs, used when an Options field is zero.
+	defaultBassCutoffHz = 150.0 // low-pass corner for "bass"
 	// Envelope smoothing per chunk (~10.7ms). Asymmetric: a moderate attack
 	// keeps punch without snapping, a slow release makes the fall smooth.
-	attack  = 0.28
-	release = 0.05
+	defaultAttack  = 0.28
+	defaultRelease = 0.05
+	defaultGain    = 1.0
 )
+
+// Options tunes audio capture and bass analysis. Zero fields take defaults.
+type Options struct {
+	// Source is the PulseAudio source to record. "" records the default sink's
+	// monitor (system output). Otherwise a specific monitor name.
+	Source string
+	// BassCutoffHz is the low-pass corner isolating the bass band.
+	BassCutoffHz float64
+	// Attack/Release are the envelope smoothing factors (0,1]: Attack is the
+	// rise, Release the fall (the visible "bounce").
+	Attack, Release float64
+	// Gain multiplies the auto-gained level (result clamped to [0,1]).
+	Gain float64
+}
+
+func (o Options) withDefaults() Options {
+	if o.BassCutoffHz <= 0 {
+		o.BassCutoffHz = defaultBassCutoffHz
+	}
+	if o.Attack <= 0 || o.Attack > 1 {
+		o.Attack = defaultAttack
+	}
+	if o.Release <= 0 || o.Release > 1 {
+		o.Release = defaultRelease
+	}
+	if o.Gain <= 0 {
+		o.Gain = defaultGain
+	}
+	return o
+}
 
 // Capturer records and analyzes system audio. It implements Meter.
 type Capturer struct {
-	cmd *exec.Cmd
+	cmd  *exec.Cmd
+	opts Options
 
 	mu   sync.RWMutex
 	bass float64
 }
 
-// Open starts capturing the default sink's monitor. Call Close when done.
-func Open() (*Capturer, error) {
-	monitor := defaultMonitorSource()
+// Open starts capturing per opts (zero value = default sink monitor with
+// default tuning). Call Close when done.
+func Open(opts Options) (*Capturer, error) {
+	opts = opts.withDefaults()
+
+	monitor := opts.Source
+	if monitor == "" {
+		monitor = defaultMonitorSource()
+	}
 
 	args := []string{
 		"--format=s16le",
@@ -69,7 +107,7 @@ func Open() (*Capturer, error) {
 		return nil, fmt.Errorf("start parec (is pulseaudio/pipewire-pulse running?): %w", err)
 	}
 
-	c := &Capturer{cmd: cmd}
+	c := &Capturer{cmd: cmd, opts: opts}
 	go c.analyze(bufio.NewReaderSize(stdout, chunkSamples*2*4))
 	return c, nil
 }
@@ -92,7 +130,7 @@ func defaultMonitorSource() string {
 func (c *Capturer) analyze(r io.Reader) {
 	// One-pole low-pass coefficient for the bass corner.
 	dt := 1.0 / float64(sampleRate)
-	rc := 1.0 / (2 * math.Pi * bassCutoffHz)
+	rc := 1.0 / (2 * math.Pi * c.opts.BassCutoffHz)
 	alpha := dt / (rc + dt)
 
 	raw := make([]byte, chunkSamples*2)
@@ -129,13 +167,19 @@ func (c *Capturer) analyze(r io.Reader) {
 		// Asymmetric smoothing: quicker rise, slow fall → a smooth bounce
 		// instead of snapping straight to each transient.
 		if norm > level {
-			level += attack * (norm - level)
+			level += c.opts.Attack * (norm - level)
 		} else {
-			level += release * (norm - level)
+			level += c.opts.Release * (norm - level)
+		}
+
+		// Manual gain on top of auto-gain, clamped back into range.
+		out := level * c.opts.Gain
+		if out > 1 {
+			out = 1
 		}
 
 		c.mu.Lock()
-		c.bass = level
+		c.bass = out
 		c.mu.Unlock()
 	}
 }
