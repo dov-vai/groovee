@@ -1,0 +1,10 @@
+import { defineConfig } from "vite";
+
+// Wails embeds frontend/dist (see main.go) and serves it at the app root, so the
+// default outDir (dist) and base ("/") are exactly what we want.
+export default defineConfig({
+  build: {
+    // Keep the bundle simple; this is a small config form, not an app.
+    chunkSizeWarningLimit: 2000,
+  },
+});

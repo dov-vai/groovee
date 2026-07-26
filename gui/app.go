@@ -1,0 +1,71 @@
+package main
+
+import (
+	"context"
+	"time"
+
+	"github.com/dov-vai/govee-sync/internal/audio"
+	"github.com/dov-vai/govee-sync/internal/config"
+	"github.com/dov-vai/govee-sync/internal/govee"
+	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// App is bound to the frontend: its exported methods are callable from JS as
+// window.go.main.App.<Method>(...). It reads and writes the config file (the
+// daemon reacts to changes) and runs LAN discovery so the UI never needs a
+// hand-typed IP or model.
+type App struct {
+	ctx context.Context
+}
+
+func NewApp() *App { return &App{} }
+
+func (a *App) startup(ctx context.Context) { a.ctx = ctx }
+
+// GetConfig returns the current config, or defaults if none is saved yet.
+func (a *App) GetConfig() config.Config {
+	cfg, err := config.Load()
+	if err != nil {
+		return config.Default()
+	}
+	return cfg
+}
+
+// SaveConfig writes the config atomically; the daemon applies it.
+func (a *App) SaveConfig(cfg config.Config) error {
+	return config.Save(cfg)
+}
+
+// Discover scans the LAN and returns the devices found. Each carries both IP
+// and Model, so the UI can populate the device from a pick rather than typed
+// input.
+func (a *App) Discover() ([]govee.Device, error) {
+	ctx, cancel := context.WithTimeout(a.ctx, 3*time.Second)
+	defer cancel()
+	return govee.Discover(ctx)
+}
+
+// AudioSources lists selectable audio capture sources for the source dropdown.
+func (a *App) AudioSources() []audio.Source {
+	return audio.Sources()
+}
+
+// SetBrightness sends a one-off brightness change (0-100) to the device. It's
+// not part of the synced config — the device persists its own brightness — so it
+// binds an ephemeral port and won't contend for :4002 with a running daemon.
+func (a *App) SetBrightness(ip string, percent int) error {
+	if ip == "" {
+		return nil // no device selected yet
+	}
+	c, err := govee.NewLANController(govee.Device{IP: ip}, govee.WithListenPort(0))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.SetBrightness(percent)
+}
+
+// Quit closes the window (the GUI is on-demand; the daemon keeps running).
+func (a *App) Quit() {
+	wruntime.Quit(a.ctx)
+}

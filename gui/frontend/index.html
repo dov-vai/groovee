@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>govee-sync</title>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1>govee-sync</h1>
+        <p class="sub">Sync your lights to the screen or audio.</p>
+      </div>
+      <div class="zoom" title="Zoom (Ctrl + / - / 0)">
+        <button id="z-out" class="icon" aria-label="Zoom out"><i data-icon="minus"></i></button>
+        <span id="z-val">100%</span>
+        <button id="z-in" class="icon" aria-label="Zoom in"><i data-icon="plus"></i></button>
+      </div>
+    </header>
+
+    <!-- Device -->
+    <section class="card">
+      <div class="card-head">
+        <h2><i data-icon="lightbulb"></i> Device</h2>
+        <button class="ghost" id="btn-rescan"><i data-icon="refresh"></i> Rescan</button>
+      </div>
+      <div class="devices" id="devices"></div>
+      <div class="field brightness" id="brightness-field" hidden>
+        <label><i data-icon="sun"></i> Brightness</label>
+        <input type="range" id="br" min="1" max="100" step="1">
+        <output id="br-out"></output>
+      </div>
+    </section>
+
+    <!-- Advanced (device-level: manual entry + geometry) -->
+    <details class="card adv-card" id="advanced">
+      <summary><i data-icon="sliders"></i> Advanced</summary>
+      <div class="sub-head">Manual device</div>
+      <div class="field"><label>IP address</label><input type="text" id="dev-ip" placeholder="192.168.1.200"></div>
+      <div class="field"><label>Model</label><input type="text" id="dev-model" placeholder="H6046"></div>
+      <div class="sub-head">Geometry override</div>
+      <div class="field toggle"><label>Override</label>
+        <label class="switch"><input type="checkbox" id="lay-on"><span></span></label>
+      </div>
+      <div id="layout-body" hidden>
+        <div class="field"><label>Total segments</label><input type="number" id="lay-segments" min="1" max="255" step="1"></div>
+        <div class="sub-head">Bars</div>
+        <div id="bars"></div>
+        <button class="ghost small" id="btn-addbar"><i data-icon="plus"></i> bar</button>
+      </div>
+    </details>
+
+    <!-- Mode -->
+    <div class="seg" id="modes" role="tablist">
+      <button class="seg-btn" data-mode="off"><i data-icon="power"></i><span>Off</span></button>
+      <button class="seg-btn" data-mode="video"><i data-icon="monitor"></i><span>Video</span></button>
+      <button class="seg-btn" data-mode="audio"><i data-icon="waveform"></i><span>Audio</span></button>
+    </div>
+
+    <!-- Off -->
+    <section class="card mode-panel" id="panel-off">
+      <p class="muted center">Syncing is off. Pick <b>Video</b> or <b>Audio</b> above.</p>
+    </section>
+
+    <!-- Video -->
+    <section class="card mode-panel" id="panel-video">
+      <h2><i data-icon="monitor"></i> Video settings</h2>
+      <div class="field"><label>Frame rate</label><input type="range" id="v-fps" min="10" max="60" step="1"><output id="v-fps-out"></output></div>
+      <div class="field"><label>Edge width</label><input type="range" id="v-edgeFrac" min="0.02" max="0.5" step="0.01"><output id="v-edgeFrac-out"></output></div>
+      <div class="field"><label>Smoothing</label><input type="range" id="v-smoothing" min="0.05" max="1" step="0.05"><output id="v-smoothing-out"></output></div>
+      <div class="field"><label>Saturation</label><input type="range" id="v-saturation" min="0.5" max="2" step="0.05"><output id="v-saturation-out"></output></div>
+      <div class="field toggle"><label>Gamma correct</label>
+        <label class="switch"><input type="checkbox" id="v-gamma"><span></span></label>
+      </div>
+      <div class="sub-head">Bar mapping</div>
+      <div id="v-mapping" class="maps"></div>
+      <button class="ghost small" id="btn-addmap"><i data-icon="plus"></i> bar</button>
+    </section>
+
+    <!-- Audio -->
+    <section class="card mode-panel" id="panel-audio">
+      <h2><i data-icon="waveform"></i> Audio settings</h2>
+      <div class="field"><label>Effect</label><select id="a-effect"><option value="bassBounce">Bass bounce</option></select></div>
+      <div class="field"><label>Source</label><select id="a-source"></select></div>
+      <div class="field"><label>Frame rate</label><input type="range" id="a-fps" min="10" max="60" step="1"><output id="a-fps-out"></output></div>
+      <div class="field"><label>Attack</label><input type="range" id="a-attack" min="0.02" max="1" step="0.01"><output id="a-attack-out"></output></div>
+      <div class="field"><label>Release</label><input type="range" id="a-release" min="0.01" max="1" step="0.01"><output id="a-release-out"></output></div>
+      <div class="field"><label>Bass cutoff</label><input type="range" id="a-cutoff" min="40" max="400" step="10"><output id="a-cutoff-out"></output></div>
+      <div class="field"><label>Gain</label><input type="range" id="a-gain" min="0.2" max="5" step="0.1"><output id="a-gain-out"></output></div>
+      <div class="sub-head">Theme</div>
+      <div id="a-theme" class="swatches"></div>
+      <div id="a-custom" hidden>
+        <div class="sub-head">Gradient</div>
+        <div id="a-preview" class="gradient-preview"></div>
+        <div id="a-stops" class="stops"></div>
+        <button class="ghost small" id="btn-addstop"><i data-icon="plus"></i> stop</button>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button class="ok" id="btn-savedone"><i data-icon="check"></i> Save &amp; close</button>
+      <button class="primary" id="btn-save">Save</button>
+      <span id="status"></span>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

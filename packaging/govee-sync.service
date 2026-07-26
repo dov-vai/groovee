@@ -1,0 +1,22 @@
+# systemd *user* service for the govee-sync daemon (tray + config reaction).
+#
+# `make install` installs this into $PREFIX/lib/systemd/user/ and rewrites
+# ExecStart below to the absolute binary path. Then enable it per-user:
+#   make enable      # = systemctl --user enable --now govee-sync.service
+#
+# It's a user service (not system) because the tray, screen portal, and audio
+# capture all live in the login session; it starts with the graphical session.
+
+[Unit]
+Description=govee-sync daemon (LED sync tray)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=govee-sync daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

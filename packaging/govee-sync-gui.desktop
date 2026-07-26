@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=govee-sync
+GenericName=LED sync configuration
+Comment=Configure govee-sync LED syncing
+Exec=govee-sync-gui
+Icon=preferences-desktop-display
+Terminal=false
+Categories=Utility;Settings;
+Keywords=govee;led;rgb;sync;
