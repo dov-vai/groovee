@@ -28,9 +28,9 @@ help:
 	@echo "  gui-dev     run the GUI with live reload"
 	@echo "  daemon      build then run the tray daemon"
 	@echo "Release / install (PREFIX=$(PREFIX)):"
-	@echo "  release     stripped builds of both binaries"
-	@echo "  install     release + install binaries, desktop entry, systemd unit"
-	@echo "              (system-wide → use 'sudo make install')"
+	@echo "  release     stripped builds of both binaries (run as your user)"
+	@echo "  install     copy pre-built binaries, desktop entry, systemd unit"
+	@echo "              (build first:  make release && sudo make install)"
 	@echo "  enable      enable+start the daemon for the current user (no sudo)"
 	@echo "  disable     stop+disable it for the current user"
 	@echo "  uninstall   remove installed files"
@@ -62,10 +62,18 @@ release-gui:
 	cd gui && wails build -clean -trimpath -tags $(WAILS_TAGS) -ldflags "$(RELEASE_LDFLAGS)"
 
 # --- system install (sudo for /usr/local) ---
+# install only COPIES pre-built artifacts, it does not build: `wails` lives on
+# your user's PATH (~/go/bin), not root's, so building under sudo would fail.
+# Build as yourself first, then install:  make release && sudo make install
+#
 # The systemd unit is a *user* service (tray/portal/audio live in the login
 # session), so it's installed to the prefix's user-unit dir with an absolute
 # ExecStart, but left for each user to `enable`.
-install: release
+install:
+	@test -x govee-sync && test -x gui/build/bin/govee-sync-gui || { \
+		echo "error: binaries not built. Run 'make release' as your user first,"; \
+		echo "       then 'sudo make install' (don't build under sudo — wails"; \
+		echo "       is on your PATH, not root's)."; exit 1; }
 	install -Dm755 govee-sync $(BINDIR)/govee-sync
 	install -Dm755 gui/build/bin/govee-sync-gui $(BINDIR)/govee-sync-gui
 	install -Dm644 packaging/govee-sync-gui.desktop $(APPDIR)/govee-sync-gui.desktop
