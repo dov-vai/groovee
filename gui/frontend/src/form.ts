@@ -39,6 +39,7 @@ export function render(): void {
   setRange("v-fps", v.fps);
   setRange("v-edgeFrac", v.edgeFrac);
   setRange("v-smoothing", v.smoothing);
+  setRange("v-fadeOut", v.fadeOut);
   setRange("v-saturation", v.saturation);
   $<HTMLInputElement>("v-gamma").checked = !!v.gammaCorrect;
   renderMapping(v.mapping ?? []);
@@ -78,6 +79,7 @@ export function collect(): void {
   v.fps = rangeInt("v-fps");
   v.edgeFrac = rangeNum("v-edgeFrac");
   v.smoothing = rangeNum("v-smoothing");
+  v.fadeOut = rangeNum("v-fadeOut");
   v.saturation = rangeNum("v-saturation");
   v.gammaCorrect = $<HTMLInputElement>("v-gamma").checked;
   v.mapping = rows("v-mapping").map((d) => ({

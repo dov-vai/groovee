@@ -1,6 +1,11 @@
 package screen
 
-import "github.com/dov-vai/govee-sync/internal/govee"
+import (
+	"math"
+	"time"
+
+	"github.com/dov-vai/govee-sync/internal/govee"
+)
 
 // BarEdge assigns one physical bar to a screen edge and orientation.
 type BarEdge struct {
@@ -21,9 +26,14 @@ type EdgeSource struct {
 	// EdgeFrac is the fraction of screen width sampled inward from each side
 	// (e.g. 0.15 = outer 15%). 0 uses a sensible default.
 	EdgeFrac float64
-	// Smoothing is the EMA factor in (0,1]: 1 = instant, lower = smoother.
-	// 0 uses a sensible default.
+	// Smoothing is the settling time in milliseconds when a channel brightens:
+	// higher = smoother, 0 = instant. Time-based so the feel is independent of
+	// the capture frame rate.
 	Smoothing float64
+	// FadeOut is the settling time in milliseconds when a channel dims. Higher
+	// than Smoothing makes colors track quickly but fade out slowly (afterglow).
+	// 0 falls back to Smoothing (symmetric).
+	FadeOut float64
 	// Saturation scales color vividness (>1 pops, 1 = untouched).
 	Saturation float64
 	// GammaCorrect averages edge pixels in linear light instead of gamma space,
@@ -34,7 +44,8 @@ type EdgeSource struct {
 	// the default (bar 0 = left, others = right, bottom->top).
 	Mapping []BarEdge
 
-	prev []govee.RGB
+	prev       []govee.RGB
+	lastRender time.Time // for frame-rate-independent, time-based smoothing
 }
 
 // edgeFor returns the edge/orientation for bar index bi, honoring Mapping when
@@ -56,10 +67,22 @@ func (s *EdgeSource) Render(dst []govee.RGB, layout govee.Layout) {
 	if edgeFrac <= 0 {
 		edgeFrac = 0.15
 	}
-	smoothing := s.Smoothing
-	if smoothing <= 0 || smoothing > 1 {
-		smoothing = 0.5
+	// Time-based smoothing: derive the blend factors from the actual elapsed time
+	// so a settling time in ms means the same regardless of the capture frame rate.
+	now := time.Now()
+	dtMs := 33.0 // nominal for the first frame
+	if !s.lastRender.IsZero() {
+		dtMs = float64(now.Sub(s.lastRender).Microseconds()) / 1000
 	}
+	s.lastRender = now
+	dtMs = math.Max(1, math.Min(dtMs, 1000)) // clamp; don't over-smooth after a pause
+
+	fadeMs := s.FadeOut
+	if fadeMs <= 0 {
+		fadeMs = s.Smoothing // symmetric
+	}
+	riseAlpha := alphaFromSettle(s.Smoothing, dtMs)
+	fallAlpha := alphaFromSettle(fadeMs, dtMs)
 	sat := s.Saturation
 	if sat == 0 {
 		sat = 1
@@ -91,7 +114,7 @@ func (s *EdgeSource) Render(dst []govee.RGB, layout govee.Layout) {
 			raw = saturate(raw, sat)
 
 			idx := bar.Start + z
-			s.prev[idx] = ema(s.prev[idx], raw, smoothing)
+			s.prev[idx] = ema(s.prev[idx], raw, riseAlpha, fallAlpha)
 			dst[idx] = s.prev[idx]
 		}
 	}
@@ -144,9 +167,28 @@ func averageRegionLinear(f *Frame, x0, x1, y0, y1 int) govee.RGB {
 	}
 }
 
-// ema blends toward target by factor a in (0,1].
-func ema(prev, target govee.RGB, a float64) govee.RGB {
+// alphaFromSettle converts a settling time (ms) and the elapsed frame time (ms)
+// into a per-frame EMA factor. settleMs is treated as a ~95% settle time, so the
+// color reaches most of the way to a new target after roughly that long,
+// independent of the frame rate. 0 (or less) means instant.
+func alphaFromSettle(settleMs, dtMs float64) float64 {
+	if settleMs <= 0 {
+		return 1
+	}
+	tau := settleMs / 3 // 3 time constants ≈ 95% settled at settleMs
+	a := 1 - math.Exp(-dtMs/tau)
+	return math.Max(0, math.Min(a, 1))
+}
+
+// ema blends each channel toward target: rise when the channel brightens, fall
+// when it dims. Equal factors give a plain symmetric EMA; a smaller fall makes
+// colors track quickly but fade out slowly (afterglow).
+func ema(prev, target govee.RGB, rise, fall float64) govee.RGB {
 	blend := func(p, t uint8) uint8 {
+		a := rise
+		if t < p {
+			a = fall
+		}
 		return uint8(float64(p)*(1-a) + float64(t)*a)
 	}
 	return govee.RGB{

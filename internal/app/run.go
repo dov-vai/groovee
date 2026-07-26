@@ -77,6 +77,7 @@ func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget) error 
 		Cap:          cap,
 		EdgeFrac:     v.EdgeFrac,
 		Smoothing:    v.Smoothing,
+		FadeOut:      v.FadeOut,
 		Saturation:   v.Saturation,
 		GammaCorrect: v.GammaCorrect,
 		Mapping:      toBarEdges(v.Mapping),

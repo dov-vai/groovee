@@ -30,7 +30,8 @@ type Device struct {
 type Video struct {
 	FPS          int          `json:"fps"`          // capture + stream rate
 	EdgeFrac     float64      `json:"edgeFrac"`     // fraction of width sampled inward from each edge
-	Smoothing    float64      `json:"smoothing"`    // EMA factor (0,1]
+	Smoothing    float64      `json:"smoothing"`    // rise settling time in ms (higher = smoother); 0 = instant
+	FadeOut      float64      `json:"fadeOut"`      // fade-out settling time in ms (higher = longer afterglow); 0 = same as Smoothing
 	Saturation   float64      `json:"saturation"`   // >1 pops
 	GammaCorrect bool         `json:"gammaCorrect"` // average edge pixels in linear light
 	Mapping      []BarMapping `json:"mapping"`      // per-bar screen-edge assignment/orientation
@@ -87,7 +88,8 @@ func Default() Config {
 		Video: Video{
 			FPS:          30,
 			EdgeFrac:     0.15,
-			Smoothing:    0.5,
+			Smoothing:    120, // ms rise settling time
+			FadeOut:      250, // ms fade-out; longer than the rise → gentle afterglow
 			Saturation:   1.2,
 			GammaCorrect: false,
 			Mapping: []BarMapping{

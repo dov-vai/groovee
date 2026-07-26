@@ -176,6 +176,7 @@ export namespace config {
 	    fps: number;
 	    edgeFrac: number;
 	    smoothing: number;
+	    fadeOut: number;
 	    saturation: number;
 	    gammaCorrect: boolean;
 	    mapping: BarMapping[];
@@ -189,6 +190,7 @@ export namespace config {
 	        this.fps = source["fps"];
 	        this.edgeFrac = source["edgeFrac"];
 	        this.smoothing = source["smoothing"];
+	        this.fadeOut = source["fadeOut"];
 	        this.saturation = source["saturation"];
 	        this.gammaCorrect = source["gammaCorrect"];
 	        this.mapping = this.convertValues(source["mapping"], BarMapping);
