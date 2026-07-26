@@ -22,14 +22,28 @@ type Source interface {
 	Render(dst []govee.RGB, layout govee.Layout)
 }
 
-// DefaultFPS is used when Run is given a non-positive fps.
+// DefaultFPS is used when Options.FPS is non-positive.
 const DefaultFPS = 30
 
-// Run streams frames from src to target at fps until ctx is cancelled.
+// Options tunes the runner for overhead and latency.
+type Options struct {
+	// FPS is how often the Source is sampled. 0 uses DefaultFPS. For ambient
+	// light 30 is plenty; higher just adds capture and packet load.
+	FPS int
+
+	// DeltaThreshold skips a device write when no segment's channel moved more
+	// than this (0-255). It decouples sampling rate from packet rate: a static
+	// screen sends nothing. 0 disables skipping (always send).
+	DeltaThreshold int
+}
+
+// Run streams frames from src to target until ctx is cancelled.
 //
 // It enters segment-streaming mode before the first frame and leaves it on
-// return, so callers just cancel ctx to stop cleanly.
-func Run(ctx context.Context, target govee.SyncTarget, src Source, fps int) error {
+// return, so callers just cancel ctx to stop cleanly. With a DeltaThreshold,
+// frames that barely change are computed but not transmitted.
+func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options) error {
+	fps := opts.FPS
 	if fps <= 0 {
 		fps = DefaultFPS
 	}
@@ -41,6 +55,7 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, fps int) erro
 	defer target.EndStream()
 
 	frame := make([]govee.RGB, layout.Segments)
+	var sent []govee.RGB // last frame actually transmitted
 	ticker := time.NewTicker(time.Second / time.Duration(fps))
 	defer ticker.Stop()
 
@@ -50,11 +65,38 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, fps int) erro
 			return ctx.Err()
 		case <-ticker.C:
 			src.Render(frame, layout)
+			if sent != nil && !changed(frame, sent, opts.DeltaThreshold) {
+				continue // nothing meaningful changed — save a packet
+			}
 			if err := target.SetSegments(frame); err != nil {
 				return err
 			}
+			if sent == nil {
+				sent = make([]govee.RGB, len(frame))
+			}
+			copy(sent, frame)
 		}
 	}
+}
+
+// changed reports whether any channel of any segment differs from prev by more
+// than threshold. A threshold of 0 means any difference counts.
+func changed(cur, prev []govee.RGB, threshold int) bool {
+	for i := range cur {
+		if absDiff(cur[i].R, prev[i].R) > threshold ||
+			absDiff(cur[i].G, prev[i].G) > threshold ||
+			absDiff(cur[i].B, prev[i].B) > threshold {
+			return true
+		}
+	}
+	return false
+}
+
+func absDiff(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
 }
 
 // layoutOf returns the target's physical layout when it exposes one, or a

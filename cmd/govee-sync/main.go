@@ -32,6 +32,8 @@ func main() {
 		err = runStatus(os.Args[2:])
 	case "seglayout":
 		err = runSegLayout(os.Args[2:])
+	case "screen":
+		err = runScreen(os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 		return
@@ -58,6 +60,7 @@ Usage:
   govee-sync color <ip> <r> <g> <b>   Set RGB color (0-255 each)
   govee-sync status <ip>              Query current state
   govee-sync seglayout <ip> [count]   Show bold colors per segment to count zones
+  govee-sync screen <ip> [model]      Mirror monitor edges onto the bars (Wayland)
 
 Tip: enable "LAN Control" for the device in the Govee Home app.
 `)
