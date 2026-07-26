@@ -1,0 +1,68 @@
+// Package palette defines swappable color themes for effects. An effect asks a
+// Palette for the color at a normalized position instead of hardcoding hues, so
+// the look (a "theme") can be chosen or configured independently of the effect.
+package palette
+
+import "github.com/dov-vai/govee-sync/internal/govee"
+
+// Palette maps a position t in [0,1] to a color. For a VU-style effect t is the
+// height along a bar; other effects may map t to level, frequency, etc.
+type Palette interface {
+	Color(t float64) govee.RGB
+}
+
+// HueRange is an HSV hue ramp from From to To (full saturation and value).
+type HueRange struct{ From, To float64 }
+
+func (h HueRange) Color(t float64) govee.RGB {
+	return govee.HSV(h.From + (h.To-h.From)*clamp01(t))
+}
+
+// Solid is one color regardless of position.
+type Solid struct{ C govee.RGB }
+
+func (s Solid) Color(float64) govee.RGB { return s.C }
+
+// Gradient interpolates linearly between color stops spread evenly over [0,1].
+type Gradient struct{ Stops []govee.RGB }
+
+func (g Gradient) Color(t float64) govee.RGB {
+	n := len(g.Stops)
+	switch {
+	case n == 0:
+		return govee.RGB{}
+	case n == 1:
+		return g.Stops[0]
+	}
+	x := clamp01(t) * float64(n-1)
+	i := int(x)
+	if i >= n-1 {
+		return g.Stops[n-1]
+	}
+	return lerp(g.Stops[i], g.Stops[i+1], x-float64(i))
+}
+
+// Preset themes. VU is the default green→red meter ramp.
+var (
+	VU      = HueRange{From: 1.0 / 3, To: 0}   // green → red
+	Fire    = HueRange{From: 0, To: 1.0 / 6}   // red → yellow
+	Ocean   = HueRange{From: 0.5, To: 2.0 / 3} // cyan → blue
+	Rainbow = HueRange{From: 0, To: 1}         // full spectrum
+)
+
+func clamp01(t float64) float64 {
+	if t < 0 {
+		return 0
+	}
+	if t > 1 {
+		return 1
+	}
+	return t
+}
+
+func lerp(a, b govee.RGB, f float64) govee.RGB {
+	mix := func(x, y uint8) uint8 {
+		return uint8(float64(x) + (float64(y)-float64(x))*f)
+	}
+	return govee.RGB{R: mix(a.R, b.R), G: mix(a.G, b.G), B: mix(a.B, b.B)}
+}

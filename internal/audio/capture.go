@@ -1,0 +1,156 @@
+// Package audio captures system audio and analyzes it into simple, effect-ready
+// signals (currently a bass level). It records the default sink's monitor via
+// PulseAudio's `parec`, which works on both PulseAudio and PipeWire (through
+// pipewire-pulse), so one path covers both. Audio effects are ledsync.Sources
+// that read a Meter.
+package audio
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"math"
+	"os/exec"
+	"strings"
+	"sync"
+	"syscall"
+)
+
+// Meter exposes analyzed audio signals to effects. Kept minimal for now; add
+// Mid/Treble/Level here as more effects need them.
+type Meter interface {
+	// Bass returns the current bass level in [0,1], auto-gained with a fast
+	// attack and slow decay so it bounces up on hits and falls smoothly.
+	Bass() float64
+}
+
+const (
+	sampleRate   = 48000
+	chunkSamples = 512 // ~10.7ms analysis window
+
+	bassCutoffHz = 150.0  // low-pass corner for "bass"
+	peakDecay    = 0.9975 // per-chunk auto-gain reference decay (~slow)
+	silenceFloor = 0.001  // RMS below this is treated as silence
+
+	// Envelope smoothing per chunk (~10.7ms). Asymmetric: a moderate attack
+	// keeps punch without snapping, a slow release makes the fall smooth.
+	attack  = 0.28
+	release = 0.05
+)
+
+// Capturer records and analyzes system audio. It implements Meter.
+type Capturer struct {
+	cmd *exec.Cmd
+
+	mu   sync.RWMutex
+	bass float64
+}
+
+// Open starts capturing the default sink's monitor. Call Close when done.
+func Open() (*Capturer, error) {
+	monitor := defaultMonitorSource()
+
+	args := []string{
+		"--format=s16le",
+		fmt.Sprintf("--rate=%d", sampleRate),
+		"--channels=1", // parec down-mixes to mono for us
+		"--latency-msec=20",
+	}
+	if monitor != "" {
+		args = append(args, "-d", monitor)
+	}
+
+	cmd := exec.Command("parec", args...)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start parec (is pulseaudio/pipewire-pulse running?): %w", err)
+	}
+
+	c := &Capturer{cmd: cmd}
+	go c.analyze(bufio.NewReaderSize(stdout, chunkSamples*2*4))
+	return c, nil
+}
+
+// defaultMonitorSource returns "<default-sink>.monitor", or "" to let parec
+// pick its default source.
+func defaultMonitorSource() string {
+	out, err := exec.Command("pactl", "get-default-sink").Output()
+	if err != nil {
+		return ""
+	}
+	sink := strings.TrimSpace(string(out))
+	if sink == "" {
+		return ""
+	}
+	return sink + ".monitor"
+}
+
+// analyze reads mono PCM chunks and updates the bass level.
+func (c *Capturer) analyze(r io.Reader) {
+	// One-pole low-pass coefficient for the bass corner.
+	dt := 1.0 / float64(sampleRate)
+	rc := 1.0 / (2 * math.Pi * bassCutoffHz)
+	alpha := dt / (rc + dt)
+
+	raw := make([]byte, chunkSamples*2)
+	var lp float64 // low-pass filter state
+	var peak = silenceFloor
+	var level float64
+
+	for {
+		if _, err := io.ReadFull(r, raw); err != nil {
+			return // capture ended
+		}
+
+		// Low-pass filter the chunk and accumulate its RMS.
+		var sumSq float64
+		for i := 0; i < len(raw); i += 2 {
+			s := float64(int16(raw[i])|int16(raw[i+1])<<8) / 32768.0
+			lp += alpha * (s - lp)
+			sumSq += lp * lp
+		}
+		rms := math.Sqrt(sumSq / float64(chunkSamples))
+
+		// Auto-gain: normalize against a slowly-decaying peak so loudness
+		// changes don't just scale brightness.
+		if rms > peak {
+			peak = rms
+		} else {
+			peak *= peakDecay
+		}
+		norm := 0.0
+		if rms > silenceFloor && peak > silenceFloor {
+			norm = math.Min(rms/peak, 1)
+		}
+
+		// Asymmetric smoothing: quicker rise, slow fall → a smooth bounce
+		// instead of snapping straight to each transient.
+		if norm > level {
+			level += attack * (norm - level)
+		} else {
+			level += release * (norm - level)
+		}
+
+		c.mu.Lock()
+		c.bass = level
+		c.mu.Unlock()
+	}
+}
+
+func (c *Capturer) Bass() float64 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.bass
+}
+
+// Close stops the capture process.
+func (c *Capturer) Close() error {
+	if c.cmd.Process != nil {
+		c.cmd.Process.Signal(syscall.SIGTERM)
+		c.cmd.Wait()
+	}
+	return nil
+}

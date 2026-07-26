@@ -34,6 +34,8 @@ func main() {
 		err = runSegLayout(os.Args[2:])
 	case "screen":
 		err = runScreen(os.Args[2:])
+	case "audio":
+		err = runAudio(os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 		return
@@ -61,6 +63,7 @@ Usage:
   govee-sync status <ip>              Query current state
   govee-sync seglayout <ip> [count]   Show bold colors per segment to count zones
   govee-sync screen <ip> [model]      Mirror monitor edges onto the bars (Wayland)
+  govee-sync audio <ip> [model]       Bass-bounce from system audio
 
 Tip: enable "LAN Control" for the device in the Govee Home app.
 `)
