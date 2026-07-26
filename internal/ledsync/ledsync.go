@@ -25,6 +25,12 @@ type Source interface {
 // DefaultFPS is used when Options.FPS is non-positive.
 const DefaultFPS = 30
 
+// DefaultKeepAlive is used when Options.KeepAlive is non-positive. Govee devices
+// leave segment-streaming (DreamView) mode after a stretch with no razer
+// packets and revert as if off, so we refresh at least this often even when the
+// frame hasn't changed.
+const DefaultKeepAlive = time.Second
+
 // Options tunes the runner for overhead and latency.
 type Options struct {
 	// FPS is how often the Source is sampled. 0 uses DefaultFPS. For ambient
@@ -35,6 +41,12 @@ type Options struct {
 	// than this (0-255). It decouples sampling rate from packet rate: a static
 	// screen sends nothing. 0 disables skipping (always send).
 	DeltaThreshold int
+
+	// KeepAlive bounds how long the device can go without a write while frames
+	// are being skipped. On a keepalive refresh we also re-assert streaming
+	// mode so the device never silently reverts (and recovers if it did).
+	// 0 uses DefaultKeepAlive.
+	KeepAlive time.Duration
 }
 
 // Run streams frames from src to target until ctx is cancelled.
@@ -47,6 +59,10 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 	if fps <= 0 {
 		fps = DefaultFPS
 	}
+	keepAlive := opts.KeepAlive
+	if keepAlive <= 0 {
+		keepAlive = DefaultKeepAlive
+	}
 	layout := layoutOf(target)
 
 	if err := target.BeginStream(); err != nil {
@@ -56,6 +72,7 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 
 	frame := make([]govee.RGB, layout.Segments)
 	var sent []govee.RGB // last frame actually transmitted
+	var lastSend time.Time
 	ticker := time.NewTicker(time.Second / time.Duration(fps))
 	defer ticker.Stop()
 
@@ -63,10 +80,20 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-ticker.C:
+		case now := <-ticker.C:
 			src.Render(frame, layout)
-			if sent != nil && !changed(frame, sent, opts.DeltaThreshold) {
-				continue // nothing meaningful changed — save a packet
+
+			unchanged := sent != nil && !changed(frame, sent, opts.DeltaThreshold)
+			keepAliveDue := now.Sub(lastSend) >= keepAlive
+			if unchanged && !keepAliveDue {
+				continue // nothing changed and not yet due for a refresh
+			}
+			if unchanged {
+				// Idle refresh: re-assert streaming mode in case the device
+				// timed out of it during the quiet stretch.
+				if err := target.BeginStream(); err != nil {
+					return err
+				}
 			}
 			if err := target.SetSegments(frame); err != nil {
 				return err
@@ -75,6 +102,7 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 				sent = make([]govee.RGB, len(frame))
 			}
 			copy(sent, frame)
+			lastSend = now
 		}
 	}
 }
