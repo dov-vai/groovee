@@ -16,7 +16,12 @@ const THEMES = [
   { key: "vu", name: "VU", css: "linear-gradient(160deg,#22c55e,#eab308,#ef4444)" },
   { key: "fire", name: "Fire", css: "linear-gradient(160deg,#ef4444,#f97316,#fde047)" },
   { key: "ocean", name: "Ocean", css: "linear-gradient(160deg,#22d3ee,#3b82f6,#1e3a8a)" },
-  { key: "rainbow", name: "Rainbow", css: "linear-gradient(160deg,#ef4444,#eab308,#22c55e,#3b82f6,#a855f7)" },
+  { key: "rainbow", name: "Rainbow", css: "linear-gradient(160deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff)" },
+  { key: "nebula", name: "Nebula", css: "linear-gradient(160deg,#10b981,#22d3ee,#8b5cf6,#f472b6)" },
+  { key: "dusk", name: "Dusk", css: "linear-gradient(160deg,#7e2268,#ec4899,#f97316,#fde047)" },
+  { key: "vapor", name: "Vapor", css: "linear-gradient(160deg,#ec4899,#22d3ee,#a855f7,#f97316)" },
+  { key: "gem", name: "Gem", css: "linear-gradient(160deg,#059669,#2563eb,#9333ea,#e11d48)" },
+  { key: "white", name: "White", css: "linear-gradient(160deg,#ffffff,#ffffff)" },
 ];
 
 let themeKey = "vu"; // "vu" | "fire" | "ocean" | "rainbow" | "custom"

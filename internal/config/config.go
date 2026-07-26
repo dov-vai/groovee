@@ -62,7 +62,7 @@ type BassBounce struct {
 
 // Theme selects a color palette, either a named preset or a custom gradient.
 type Theme struct {
-	Preset   string   `json:"preset,omitempty"`   // "vu" | "fire" | "ocean" | "rainbow"
+	Preset   string   `json:"preset,omitempty"`   // vu, fire, ocean, rainbow, nebula, dusk, vapor, gem, white
 	Gradient []string `json:"gradient,omitempty"` // custom hex stops, e.g. ["#00ff00","#ff0000"]
 }
 

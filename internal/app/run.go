@@ -157,6 +157,16 @@ func buildTheme(t config.Theme) palette.Palette {
 		return palette.Ocean
 	case "rainbow":
 		return palette.Rainbow
+	case "nebula":
+		return palette.Nebula
+	case "dusk":
+		return palette.Dusk
+	case "vapor":
+		return palette.Vapor
+	case "gem":
+		return palette.Gem
+	case "white":
+		return palette.White
 	default: // "vu" and anything unrecognized
 		return palette.VU
 	}

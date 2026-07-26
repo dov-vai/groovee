@@ -42,13 +42,32 @@ func (g Gradient) Color(t float64) govee.RGB {
 	return lerp(g.Stops[i], g.Stops[i+1], x-float64(i))
 }
 
-// Preset themes. VU is the default green→red meter ramp.
+// Preset themes. VU is the default green→red meter ramp. The HueRange presets
+// sweep a hue band up the bar; the Gradient presets blend richer multi-color
+// stops. White is a plain white pulse whose brightness comes from the effect's
+// level, not the palette.
 var (
 	VU      = HueRange{From: 1.0 / 3, To: 0}   // green → red
 	Fire    = HueRange{From: 0, To: 1.0 / 6}   // red → yellow
 	Ocean   = HueRange{From: 0.5, To: 2.0 / 3} // cyan → blue
 	Rainbow = HueRange{From: 0, To: 1}         // full spectrum
+
+	Nebula = Gradient{Stops: rgb(0x10b981, 0x22d3ee, 0x8b5cf6, 0xf472b6)} // emerald → cyan → violet → rose
+	Dusk   = Gradient{Stops: rgb(0x7e2268, 0xec4899, 0xf97316, 0xfde047)} // magenta → pink → orange → gold
+	Vapor  = Gradient{Stops: rgb(0xec4899, 0x22d3ee, 0xa855f7, 0xf97316)} // pink → cyan → violet → orange
+	Gem    = Gradient{Stops: rgb(0x059669, 0x2563eb, 0x9333ea, 0xe11d48)} // emerald → sapphire → amethyst → ruby
+
+	White = Solid{C: govee.RGB{R: 255, G: 255, B: 255}}
 )
+
+// rgb builds a stop list from packed 0xRRGGBB hex values.
+func rgb(hexes ...uint32) []govee.RGB {
+	out := make([]govee.RGB, len(hexes))
+	for i, h := range hexes {
+		out[i] = govee.RGB{R: uint8(h >> 16), G: uint8(h >> 8), B: uint8(h)}
+	}
+	return out
+}
 
 func clamp01(t float64) float64 {
 	if t < 0 {
