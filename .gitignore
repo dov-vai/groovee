@@ -1,0 +1,15 @@
+# Test binaries and coverage
+*.test
+*.out
+coverage.*
+
+# Go workspace / vendored deps
+/vendor/
+go.work
+go.work.sum
+
+# Editor / OS cruft
+.idea/
+.vscode/
+*.swp
+.DS_Store
