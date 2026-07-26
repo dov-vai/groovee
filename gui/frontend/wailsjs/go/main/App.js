@@ -6,6 +6,10 @@ export function AudioSources() {
   return window['go']['main']['App']['AudioSources']();
 }
 
+export function Defaults() {
+  return window['go']['main']['App']['Defaults']();
+}
+
 export function Discover() {
   return window['go']['main']['App']['Discover']();
 }

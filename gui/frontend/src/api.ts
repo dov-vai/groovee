@@ -5,6 +5,7 @@
 import {
   GetConfig,
   SaveConfig,
+  Defaults,
   Discover,
   Quit,
   SetBrightness,
@@ -16,4 +17,4 @@ export type Config = config.Config;
 export type Device = govee.Device;
 export type AudioSource = audio.Source;
 
-export { GetConfig, SaveConfig, Discover, Quit, SetBrightness, AudioSources };
+export { GetConfig, SaveConfig, Defaults, Discover, Quit, SetBrightness, AudioSources };

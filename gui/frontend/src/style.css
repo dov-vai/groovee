@@ -108,6 +108,20 @@ h2 .ico,
   letter-spacing: 0;
   font-weight: 400;
 }
+.sub-head.params-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sub-head.params-head .link {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .hint {
   color: var(--muted);
   font-size: 12px;

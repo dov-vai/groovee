@@ -40,6 +40,7 @@ export namespace config {
 	    release: number;
 	    bassCutoffHz: number;
 	    gain: number;
+	    contrast: number;
 	    theme: Theme;
 	
 	    static createFrom(source: any = {}) {
@@ -52,6 +53,7 @@ export namespace config {
 	        this.release = source["release"];
 	        this.bassCutoffHz = source["bassCutoffHz"];
 	        this.gain = source["gain"];
+	        this.contrast = source["contrast"];
 	        this.theme = this.convertValues(source["theme"], Theme);
 	    }
 	

@@ -41,7 +41,7 @@ type Video struct {
 type Audio struct {
 	FPS        int        `json:"fps"`    // stream rate
 	Source     string     `json:"source"` // "" = default sink monitor, else a monitor name
-	Effect     string     `json:"effect"` // "bassBounce" (more later)
+	Effect     string     `json:"effect"` // bassBounce | gravity | scroll | bandSplit
 	BassBounce BassBounce `json:"bassBounce"`
 }
 
@@ -57,6 +57,7 @@ type BassBounce struct {
 	Release      float64 `json:"release"`      // envelope fall smoothing (the "bounce")
 	BassCutoffHz float64 `json:"bassCutoffHz"` // low-pass corner for the bass band
 	Gain         float64 `json:"gain"`         // manual multiplier on the auto-gained level
+	Contrast     float64 `json:"contrast"`     // power curve on the level; >1 darkens the resting baseline so only stronger hits fill the bar
 	Theme        Theme   `json:"theme"`        // this effect's color theme
 }
 
@@ -103,6 +104,7 @@ func Default() Config {
 				Release:      0.05,
 				BassCutoffHz: 150,
 				Gain:         1.0,
+				Contrast:     1.6,
 				Theme:        Theme{Preset: "vu"},
 			},
 		},
@@ -203,7 +205,7 @@ func (c Config) Validate() error {
 	}
 	if c.Mode == "audio" {
 		switch c.Audio.Effect {
-		case "bassBounce":
+		case "bassBounce", "gravity", "scroll", "bandSplit":
 		default:
 			return fmt.Errorf("unknown audio effect %q", c.Audio.Effect)
 		}

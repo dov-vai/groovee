@@ -1,6 +1,6 @@
 import { state } from "./state";
 import { $, el, inputVal, inputInt } from "./dom";
-import { AudioSources, type AudioSource } from "./api";
+import { AudioSources, Defaults, type AudioSource } from "./api";
 import { icon } from "./icons";
 import { config } from "../wailsjs/go/models";
 
@@ -45,11 +45,13 @@ export function render(): void {
 
   const a = cfg.audio;
   $<HTMLSelectElement>("a-effect").value = a.effect || "bassBounce";
+  updateEffectUI(a.effect || "bassBounce");
   setRange("a-fps", a.fps);
   setRange("a-attack", a.bassBounce.attack);
   setRange("a-release", a.bassBounce.release);
   setRange("a-cutoff", a.bassBounce.bassCutoffHz);
   setRange("a-gain", a.bassBounce.gain);
+  setRange("a-contrast", a.bassBounce.contrast);
   const th = a.bassBounce.theme ?? {};
   themeKey = th.gradient && th.gradient.length ? "custom" : th.preset || "vu";
   renderThemes();
@@ -91,6 +93,7 @@ export function collect(): void {
   a.bassBounce.release = rangeNum("a-release");
   a.bassBounce.bassCutoffHz = rangeNum("a-cutoff");
   a.bassBounce.gain = rangeNum("a-gain");
+  a.bassBounce.contrast = rangeNum("a-contrast");
   a.bassBounce.theme = themeKey === "custom"
     ? config.Theme.createFrom({ gradient: rows("a-stops").map((d) => d.querySelector<HTMLInputElement>(".s-col")!.value) })
     : config.Theme.createFrom({ preset: themeKey });
@@ -113,6 +116,9 @@ export function initForm(): void {
   document.querySelectorAll<HTMLInputElement>("input[type=range]:not(#br)").forEach((r) => {
     r.addEventListener("input", () => syncOutput(r));
   });
+  const eff = $<HTMLSelectElement>("a-effect");
+  eff.onchange = () => updateEffectUI(eff.value);
+  $("btn-reset-audio").onclick = () => void resetAudioTuning();
   $<HTMLInputElement>("lay-on").onchange = toggleLayout;
   $("btn-addmap").onclick = () => {
     const box = $("v-mapping");
@@ -145,6 +151,26 @@ function addOption(sel: HTMLSelectElement, value: string, label: string): void {
   o.value = value;
   o.textContent = label;
   sel.appendChild(o);
+}
+
+// ---- effect ----
+// These effects read the bass envelope (so the bass-tuning sliders apply).
+// Band split runs purely off the normalized spectral bands, so its tuning
+// sliders would do nothing and stay hidden.
+const BASS_EFFECTS = new Set(["bassBounce", "gravity", "scroll"]);
+function updateEffectUI(effect: string): void {
+  $("bass-params").hidden = !BASS_EFFECTS.has(effect);
+}
+
+// resetAudioTuning restores the bass-tuning sliders to the backend defaults (the
+// same values the daemon ships with), without touching the device or theme.
+async function resetAudioTuning(): Promise<void> {
+  const bb = (await Defaults()).audio.bassBounce;
+  setRange("a-attack", bb.attack);
+  setRange("a-release", bb.release);
+  setRange("a-cutoff", bb.bassCutoffHz);
+  setRange("a-gain", bb.gain);
+  setRange("a-contrast", bb.contrast);
 }
 
 // ---- mode ----

@@ -81,13 +81,17 @@
     <!-- Audio -->
     <section class="card mode-panel" id="panel-audio">
       <h2><i data-icon="waveform"></i> Audio settings</h2>
-      <div class="field"><label>Effect</label><select id="a-effect"><option value="bassBounce">Bass bounce</option></select></div>
+      <div class="field"><label>Effect</label><select id="a-effect"><option value="bassBounce">Bass bounce</option><option value="gravity">Gravity</option><option value="scroll">Scroll</option><option value="bandSplit">Band split</option></select></div>
       <div class="field"><label>Source</label><select id="a-source"></select></div>
       <div class="field"><label>Frame rate</label><input type="range" id="a-fps" min="10" max="60" step="1"><output id="a-fps-out"></output></div>
-      <div class="field"><label>Attack</label><input type="range" id="a-attack" min="0.02" max="1" step="0.01"><output id="a-attack-out"></output></div>
-      <div class="field"><label>Release</label><input type="range" id="a-release" min="0.01" max="1" step="0.01"><output id="a-release-out"></output></div>
-      <div class="field"><label>Bass cutoff</label><input type="range" id="a-cutoff" min="40" max="400" step="10"><output id="a-cutoff-out"></output></div>
-      <div class="field"><label>Gain</label><input type="range" id="a-gain" min="0.2" max="5" step="0.1"><output id="a-gain-out"></output></div>
+      <div id="bass-params">
+        <div class="sub-head params-head">Bass tuning<button class="link" id="btn-reset-audio" type="button"><i data-icon="refresh"></i> Reset</button></div>
+        <div class="field"><label>Attack</label><input type="range" id="a-attack" min="0.02" max="1" step="0.01"><output id="a-attack-out"></output></div>
+        <div class="field"><label>Release</label><input type="range" id="a-release" min="0.01" max="1" step="0.01"><output id="a-release-out"></output></div>
+        <div class="field"><label>Bass cutoff</label><input type="range" id="a-cutoff" min="20" max="400" step="5"><output id="a-cutoff-out"></output></div>
+        <div class="field"><label>Gain</label><input type="range" id="a-gain" min="0.2" max="5" step="0.1"><output id="a-gain-out"></output></div>
+        <div class="field"><label>Contrast</label><input type="range" id="a-contrast" min="1" max="3" step="0.1"><output id="a-contrast-out"></output></div>
+      </div>
       <div class="sub-head">Theme</div>
       <div id="a-theme" class="swatches"></div>
       <div id="a-custom" hidden>

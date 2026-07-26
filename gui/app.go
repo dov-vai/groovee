@@ -36,6 +36,12 @@ func (a *App) SaveConfig(cfg config.Config) error {
 	return config.Save(cfg)
 }
 
+// Defaults returns the recommended default config, so the UI can reset tuning to
+// known-good values from the same source of truth the daemon uses.
+func (a *App) Defaults() config.Config {
+	return config.Default()
+}
+
 // Discover scans the LAN and returns the devices found. Each carries both IP
 // and Model, so the UI can populate the device from a pick rather than typed
 // input.

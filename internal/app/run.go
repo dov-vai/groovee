@@ -86,26 +86,38 @@ func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget) error 
 
 func runAudio(ctx context.Context, cfg config.Config, c govee.SyncTarget) error {
 	a := cfg.Audio
+	bb := a.BassBounce // shared bass-analysis tuning + theme
+
+	// Every audio effect reads the same bass meter, so open capture once and let
+	// the effect choose how to render it.
+	cap, err := audio.Open(audio.Options{
+		Source:       a.Source,
+		BassCutoffHz: bb.BassCutoffHz,
+		Attack:       bb.Attack,
+		Release:      bb.Release,
+		Gain:         bb.Gain,
+		Contrast:     bb.Contrast,
+	})
+	if err != nil {
+		return err
+	}
+	defer cap.Close()
+
+	theme := buildTheme(ctx, bb.Theme)
+	var src ledsync.Source
 	switch a.Effect {
 	case "bassBounce":
-		bb := a.BassBounce
-		cap, err := audio.Open(audio.Options{
-			Source:       a.Source,
-			BassCutoffHz: bb.BassCutoffHz,
-			Attack:       bb.Attack,
-			Release:      bb.Release,
-			Gain:         bb.Gain,
-		})
-		if err != nil {
-			return err
-		}
-		defer cap.Close()
-
-		src := &audio.BassBounce{Meter: cap, Theme: buildTheme(ctx, bb.Theme)}
-		return stream(ctx, c, src, ledsync.Options{FPS: a.FPS, DeltaThreshold: 2})
+		src = &audio.BassBounce{Meter: cap, Theme: theme}
+	case "gravity":
+		src = &audio.Gravity{Meter: cap, Theme: theme}
+	case "scroll":
+		src = &audio.Scroll{Meter: cap, Theme: theme}
+	case "bandSplit":
+		src = &audio.BandSplit{Meter: cap, Theme: theme}
 	default:
 		return fmt.Errorf("unknown audio effect %q", a.Effect)
 	}
+	return stream(ctx, c, src, ledsync.Options{FPS: a.FPS, DeltaThreshold: 2})
 }
 
 // stream runs ledsync until ctx is cancelled, treating cancellation as success.
