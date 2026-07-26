@@ -30,6 +30,8 @@ func main() {
 		err = runColor(os.Args[2:])
 	case "status":
 		err = runStatus(os.Args[2:])
+	case "seglayout":
+		err = runSegLayout(os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 		return
@@ -55,6 +57,7 @@ Usage:
   govee-sync brightness <ip> <0-100>  Set brightness
   govee-sync color <ip> <r> <g> <b>   Set RGB color (0-255 each)
   govee-sync status <ip>              Query current state
+  govee-sync seglayout <ip> [count]   Show bold colors per segment to count zones
 
 Tip: enable "LAN Control" for the device in the Govee Home app.
 `)
@@ -132,7 +135,7 @@ func runColor(args []string) error {
 		return err
 	}
 	defer c.Close()
-	return c.SetColor(rgb[0], rgb[1], rgb[2])
+	return c.SetColor(govee.RGB{R: rgb[0], G: rgb[1], B: rgb[2]})
 }
 
 func runStatus(args []string) error {
@@ -150,7 +153,7 @@ func runStatus(args []string) error {
 	}
 	fmt.Printf("power:      %v\n", s.PowerOn)
 	fmt.Printf("brightness: %d%%\n", s.Brightness)
-	fmt.Printf("color:      rgb(%d, %d, %d)\n", s.Color[0], s.Color[1], s.Color[2])
+	fmt.Printf("color:      rgb(%d, %d, %d)\n", s.Color.R, s.Color.G, s.Color.B)
 	fmt.Printf("color temp: %dK\n", s.ColorTempK)
 	return nil
 }

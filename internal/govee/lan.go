@@ -1,23 +1,44 @@
 package govee
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net"
 	"time"
 )
 
+// DefaultSegmentCount is used when a caller does not specify one. The Govee
+// gaming light bars (H6046) expose a modest number of zones; 10 is a safe
+// generic default, overridable with WithSegmentCount.
+const DefaultSegmentCount = 10
+
 // LANController controls a single Govee device over the LAN UDP API.
-// It implements Controller. Create one with NewLANController.
+// It implements SyncTarget (Controller + SegmentStreamer). Create one with
+// NewLANController and Close it when done.
 type LANController struct {
-	device Device
-	conn   *net.UDPConn
-	addr   *net.UDPAddr
+	device   Device
+	conn     *net.UDPConn
+	addr     *net.UDPAddr
+	segments int
+}
+
+// Option configures a LANController at construction time.
+type Option func(*LANController)
+
+// WithSegmentCount sets how many segments SetSegments frames should target.
+// Govee LAN does not reliably report this, so it's supplied by the caller.
+func WithSegmentCount(n int) Option {
+	return func(c *LANController) {
+		if n > 0 && n <= MaxSegments {
+			c.segments = n
+		}
+	}
 }
 
 // NewLANController opens a UDP socket for talking to the given device.
 // Call Close when done.
-func NewLANController(device Device) (*LANController, error) {
+func NewLANController(device Device, opts ...Option) (*LANController, error) {
 	if device.IP == "" {
 		return nil, fmt.Errorf("device has no IP address")
 	}
@@ -30,11 +51,16 @@ func NewLANController(device Device) (*LANController, error) {
 	if err != nil {
 		return nil, fmt.Errorf("binding UDP port %d: %w", ListenPort, err)
 	}
-	return &LANController{
-		device: device,
-		conn:   conn,
-		addr:   &net.UDPAddr{IP: ip, Port: device.controlPort()},
-	}, nil
+	c := &LANController{
+		device:   device,
+		conn:     conn,
+		addr:     &net.UDPAddr{IP: ip, Port: device.controlPort()},
+		segments: SegmentCountFor(device.Model), // known models auto-configure
+	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c, nil
 }
 
 func (c *LANController) send(cmd command) error {
@@ -56,22 +82,56 @@ func (c *LANController) SetBrightness(percent int) error {
 	return c.send(newCommand("brightness", map[string]int{"value": clamp(percent, 0, 100)}))
 }
 
-func (c *LANController) SetColor(r, g, b uint8) error {
-	return c.send(newCommand("colorwc", map[string]interface{}{
-		"color":            map[string]uint8{"r": r, "g": g, "b": b},
+func (c *LANController) SetColor(col RGB) error {
+	return c.send(newCommand("colorwc", map[string]any{
+		"color":            map[string]uint8{"r": col.R, "g": col.G, "b": col.B},
 		"colorTemInKelvin": 0,
 	}))
 }
 
 func (c *LANController) SetColorTemperature(kelvin int) error {
-	return c.send(newCommand("colorwc", map[string]interface{}{
+	return c.send(newCommand("colorwc", map[string]any{
 		"colorTemInKelvin": kelvin,
 	}))
 }
 
+// SegmentCount reports the configured number of addressable segments.
+func (c *LANController) SegmentCount() int { return c.segments }
+
+// SetSegmentCount changes how many segments SetSegments frames target. Intended
+// for setup/diagnostics (e.g. probing a device's resolution); not safe to call
+// concurrently with SetSegments. Out-of-range values are ignored.
+func (c *LANController) SetSegmentCount(n int) {
+	if n > 0 && n <= MaxSegments {
+		c.segments = n
+	}
+}
+
+// BeginStream enables the device's segment-streaming (DreamView/razer) mode.
+func (c *LANController) BeginStream() error {
+	return c.sendRazer(razerModeFrame(true))
+}
+
+// EndStream disables segment-streaming mode.
+func (c *LANController) EndStream() error {
+	return c.sendRazer(razerModeFrame(false))
+}
+
+// SetSegments pushes one frame of per-segment colors. The frame is resized to
+// SegmentCount by cycling samples, so callers may pass any length.
+func (c *LANController) SetSegments(frame []RGB) error {
+	return c.sendRazer(razerSegmentFrame(fitColors(frame, c.segments)))
+}
+
+// sendRazer base64-encodes a razer packet and sends it as a razer command.
+func (c *LANController) sendRazer(frame []byte) error {
+	pt := base64.StdEncoding.EncodeToString(frame)
+	return c.send(newCommand("razer", map[string]string{"pt": pt}))
+}
+
 // Status queries the device and waits briefly for its reply.
 func (c *LANController) Status() (Status, error) {
-	if err := c.send(newCommand("devStatus", map[string]interface{}{})); err != nil {
+	if err := c.send(newCommand("devStatus", map[string]any{})); err != nil {
 		return Status{}, err
 	}
 
@@ -97,7 +157,7 @@ func (c *LANController) Status() (Status, error) {
 		return Status{
 			PowerOn:    d.OnOff != 0,
 			Brightness: d.Brightness,
-			Color:      [3]uint8{uint8(d.Color.R), uint8(d.Color.G), uint8(d.Color.B)},
+			Color:      RGB{uint8(d.Color.R), uint8(d.Color.G), uint8(d.Color.B)},
 			ColorTempK: d.ColorTemInKelvin,
 		}, nil
 	}
