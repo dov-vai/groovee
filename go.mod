@@ -9,3 +9,5 @@ require (
 )
 
 require golang.org/x/sys v0.27.0 // indirect
+
+replace fyne.io/systray => github.com/dov-vai/systray v0.0.0-20260727194156-eccb0e08e47e

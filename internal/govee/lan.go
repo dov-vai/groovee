@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+
+	"github.com/dov-vai/govee-sync/internal/mathx"
 	"time"
 )
 
@@ -108,7 +110,7 @@ func (c *LANController) SetPower(on bool) error {
 }
 
 func (c *LANController) SetBrightness(percent int) error {
-	return c.send(newCommand("brightness", map[string]int{"value": clamp(percent, 0, 100)}))
+	return c.send(newCommand("brightness", map[string]int{"value": mathx.Clamp(percent, 0, 100)}))
 }
 
 func (c *LANController) SetColor(col RGB) error {
@@ -162,13 +164,36 @@ func (c *LANController) sendRazer(frame []byte) error {
 	return c.send(newCommand("razer", map[string]string{"pt": pt}))
 }
 
+// statusCommands are the LAN status queries to try, in order. Firmware answers
+// one or both, so asking only one way can make a reachable device look offline.
+// Keep "devStatus" first: its reply can carry color and color temperature,
+// where "status" may report only power and brightness.
+var statusCommands = []string{"devStatus", "status"}
+
+// statusTimeout is the total budget for a status query, split across the
+// commands tried.
+const statusTimeout = time.Second
+
 // Status queries the device and waits briefly for its reply.
 func (c *LANController) Status() (Status, error) {
-	if err := c.send(newCommand("devStatus", map[string]any{})); err != nil {
+	var err error
+	per := statusTimeout / time.Duration(len(statusCommands))
+	for _, cmd := range statusCommands {
+		var st Status
+		if st, err = c.queryStatus(cmd, per); err == nil {
+			return st, nil
+		}
+	}
+	return Status{}, err
+}
+
+// queryStatus sends one status command and waits up to timeout for a reply.
+func (c *LANController) queryStatus(cmd string, timeout time.Duration) (Status, error) {
+	if err := c.send(newCommand(cmd, map[string]any{})); err != nil {
 		return Status{}, err
 	}
 
-	c.conn.SetReadDeadline(time.Now().Add(time.Second))
+	c.conn.SetReadDeadline(time.Now().Add(timeout))
 	buf := make([]byte, 4096)
 	for {
 		n, src, err := c.conn.ReadFromUDP(buf)
@@ -205,14 +230,4 @@ func boolToInt(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-func clamp(v, lo, hi int) int {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
 }

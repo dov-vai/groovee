@@ -3,7 +3,10 @@
 // the look (a "theme") can be chosen or configured independently of the effect.
 package palette
 
-import "github.com/dov-vai/govee-sync/internal/govee"
+import (
+	"github.com/dov-vai/govee-sync/internal/govee"
+	"github.com/dov-vai/govee-sync/internal/mathx"
+)
 
 // Palette maps a position t in [0,1] to a color. For a VU-style effect t is the
 // height along a bar; other effects may map t to level, frequency, etc.
@@ -69,15 +72,7 @@ func rgb(hexes ...uint32) []govee.RGB {
 	return out
 }
 
-func clamp01(t float64) float64 {
-	if t < 0 {
-		return 0
-	}
-	if t > 1 {
-		return 1
-	}
-	return t
-}
+func clamp01(t float64) float64 { return mathx.Clamp(t, 0, 1) }
 
 func lerp(a, b govee.RGB, f float64) govee.RGB {
 	mix := func(x, y uint8) uint8 {

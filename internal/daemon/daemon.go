@@ -12,6 +12,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 	"github.com/dov-vai/govee-sync/internal/app"
 	"github.com/dov-vai/govee-sync/internal/config"
 	"github.com/dov-vai/govee-sync/internal/govee"
+	"github.com/dov-vai/govee-sync/internal/mathx"
 	"github.com/dov-vai/govee-sync/internal/screen"
 	"github.com/dov-vai/govee-sync/internal/session"
 	"github.com/fsnotify/fsnotify"
@@ -53,6 +55,7 @@ type Daemon struct {
 	mu         sync.Mutex
 	applied    config.Config // config currently running
 	hasApplied bool          // whether applied has been set yet
+	brightness int           // last level we set, 0 = not known yet
 
 	// Owned by Run's goroutine; no locking.
 	cancel   context.CancelFunc // cancels the current runner
@@ -221,6 +224,110 @@ func (d *Daemon) SetMode(mode string) error {
 	d.Reload()
 	return nil
 }
+
+// SetBrightness sends a one-off brightness change (0-100) to the configured
+// device. Brightness is deliberately not a config field — the device persists
+// its own — so this touches neither the config file nor the running pipeline.
+func (d *Daemon) SetBrightness(percent int) error {
+	d.mu.Lock()
+	cfg := d.applied
+	d.mu.Unlock()
+	if cfg.Device.IP == "" {
+		return fmt.Errorf("no device configured")
+	}
+	percent = mathx.Clamp(percent, 1, 100)
+	c, err := govee.NewLANController(
+		govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
+		govee.WithListenPort(0),
+	)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if err := c.SetBrightness(percent); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	d.brightness = percent
+	d.mu.Unlock()
+	return nil
+}
+
+// AdjustBrightness nudges the brightness by delta percentage points and returns
+// the new level. It's the scroll-wheel gesture's entry point.
+//
+// Relative changes need a starting point, and nothing tracks the device's level
+// — so the first adjustment asks the device. That query needs port 4002, where
+// replies are sent, which the daemon otherwise leaves free for the GUI's
+// discovery; it's bound just for this one call, and if that fails we start from
+// a middle value rather than failing the gesture.
+func (d *Daemon) AdjustBrightness(delta int) (int, error) {
+	d.mu.Lock()
+	cfg := d.applied
+	cur := d.brightness
+	d.mu.Unlock()
+
+	if cfg.Device.IP == "" {
+		return 0, fmt.Errorf("no device configured")
+	}
+	if cur == 0 {
+		var ok bool
+		if cur, ok = queryBrightness(cfg); !ok {
+			cur = assumedBrightness
+		}
+	}
+	next := mathx.Clamp(cur+delta, 1, 100)
+	if err := d.SetBrightness(next); err != nil {
+		return 0, err
+	}
+	return next, nil
+}
+
+// Brightness reports the device's current brightness, or 0 when it can't be
+// determined. It trusts the level we last set and only asks the device when we
+// haven't set one yet, so repeated calls are cheap.
+func (d *Daemon) Brightness() int {
+	d.mu.Lock()
+	cfg, cur := d.applied, d.brightness
+	d.mu.Unlock()
+
+	if cur != 0 {
+		return cur
+	}
+	if cfg.Device.IP == "" {
+		return 0
+	}
+	pct, ok := queryBrightness(cfg)
+	if !ok {
+		return 0
+	}
+	d.mu.Lock()
+	d.brightness = pct
+	d.mu.Unlock()
+	return pct
+}
+
+// assumedBrightness is where a relative adjustment starts when the device won't
+// say where it is — mid-range, so the first nudge can go either way.
+const assumedBrightness = 50
+
+// queryBrightness reads the device's current brightness, reporting whether it
+// got an answer. Unlike the rest of the daemon's device traffic this binds
+// :4002, since that's where replies are sent; a failure there usually just means
+// the GUI is mid-scan and holding the port.
+func queryBrightness(cfg config.Config) (int, bool) {
+	c, err := govee.NewLANController(govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model})
+	if err != nil {
+		return 0, false
+	}
+	defer c.Close()
+	st, err := c.Status()
+	if err != nil || st.Brightness <= 0 {
+		return 0, false
+	}
+	return st.Brightness, true
+}
+
 
 // CurrentMode reports the sync mode currently applied.
 func (d *Daemon) CurrentMode() string {

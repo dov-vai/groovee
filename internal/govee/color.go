@@ -1,6 +1,10 @@
 package govee
 
-import "math"
+import (
+	"math"
+
+	"github.com/dov-vai/govee-sync/internal/mathx"
+)
 
 // HSV maps a hue in [0,1) (saturation and value fixed at 1) to an RGB color.
 // Handy for effects and diagnostics that sweep across the spectrum.
@@ -32,7 +36,7 @@ func HSV(h float64) RGB {
 // carries this RGB alongside the Kelvin value so firmware that reads the RGB
 // renders the right white.
 func KelvinToRGB(kelvin int) RGB {
-	temp := float64(clamp(kelvin, 1000, 40000)) / 100.0
+	temp := float64(mathx.Clamp(kelvin, 1000, 40000)) / 100.0
 
 	var r, g, b float64
 	if temp <= 66 {

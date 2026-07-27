@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -12,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"fyne.io/systray"
 	"github.com/dov-vai/govee-sync/internal/daemon"
@@ -35,6 +37,14 @@ func runDaemon(args []string) error {
 		systray.Quit()
 	}()
 
+	// Must be set before the event loop starts, not from onReady: the tray
+	// publishes ItemIsMenu (= "every click just opens the menu") from whether a
+	// tap handler exists, and it builds that property spec while onReady is
+	// still running on its own goroutine. Setting it here makes left-click open
+	// the config window; right-click keeps falling through to the menu.
+	systray.SetOnTapped(launchGUI)
+	systray.SetOnScroll(newScrollHandler(d))
+
 	// systray.Run blocks on the calling goroutine until Quit.
 	systray.Run(func() { onTrayReady(d) }, func() { stop() })
 
@@ -46,13 +56,17 @@ func runDaemon(args []string) error {
 func onTrayReady(d *daemon.Daemon) {
 	systray.SetIcon(trayIcon())
 	systray.SetTitle("")
-	systray.SetTooltip("govee-sync")
+	setTrayTooltip(0)
+	// Reading the level costs a UDP round trip, so don't make the menu wait.
+	go setTrayTooltip(d.Brightness())
 
 	mConfigure := systray.AddMenuItem("Configure…", "Open the configuration window")
 	systray.AddSeparator()
 	mVideo := systray.AddMenuItem("Video sync", "Mirror monitor edges onto the bars")
 	mAudio := systray.AddMenuItem("Audio sync", "React to system audio")
 	mOff := systray.AddMenuItem("Off", "Stop syncing")
+	systray.AddSeparator()
+	addBrightnessMenu(d)
 	systray.AddSeparator()
 	mQuit := systray.AddMenuItem("Quit", "Exit govee-sync")
 
@@ -101,8 +115,106 @@ func onTrayReady(d *daemon.Daemon) {
 	}()
 }
 
+// setTrayTooltip shows the current brightness on hover. A tray icon has no room
+// for a value and its menu can't hold a slider, so the tooltip is the only place
+// the level can actually be read. A non-positive pct means "not known yet".
+func setTrayTooltip(pct int) {
+	if pct <= 0 {
+		systray.SetTooltip(appName)
+		return
+	}
+	systray.SetTooltip(fmt.Sprintf("%s - %d%%", appName, pct))
+}
+
+// Scroll-wheel tuning. Qt-based hosts (Plasma among them) report one wheel
+// notch as ±120; anything else is scaled by the same ratio so high-resolution
+// wheels don't race away.
+const (
+	wheelNotch      = 120
+	brightnessStep  = 5 // percentage points per notch
+	scrollCoalesce  = 80 * time.Millisecond
+	scrollQueueSize = 64
+)
+
+// newScrollHandler returns a scroll callback that adjusts device brightness.
+//
+// A single flick of the wheel delivers about ten events in as many hundred
+// milliseconds, so the handler must not talk to the device per event. It only
+// hands the delta to a worker, which gathers everything from the same flick and
+// sends one command for the lot.
+func newScrollHandler(d *daemon.Daemon) func(delta int32, orientation string) {
+	deltas := make(chan int32, scrollQueueSize)
+
+	go func() {
+		var carry int32 // sub-notch remainder, kept so slow wheels still count
+		for delta := range deltas {
+			// Collect the rest of this flick before touching the device.
+			timeout := time.After(scrollCoalesce)
+		gather:
+			for {
+				select {
+				case more := <-deltas:
+					delta += more
+				case <-timeout:
+					break gather
+				}
+			}
+
+			carry += delta
+			notches := int(carry / wheelNotch)
+			carry %= wheelNotch
+			if notches == 0 {
+				continue
+			}
+			pct, err := d.AdjustBrightness(notches * brightnessStep)
+			if err != nil {
+				log.Printf("adjusting brightness: %v", err)
+				continue
+			}
+			setTrayTooltip(pct)
+		}
+	}()
+
+	return func(delta int32, orientation string) {
+		if orientation != "vertical" || delta == 0 {
+			return
+		}
+		select {
+		case deltas <- delta:
+		default: // worker is busy on the device; dropping a notch beats blocking D-Bus
+		}
+	}
+}
+
+// brightnessLevels are the quick presets offered in the tray. A real slider
+// isn't an option: the tray menu is a DBusMenu, whose spec has no slider widget,
+// and this library stubs out the scroll-wheel gesture that would be the other
+// way to do it. The GUI keeps the continuous control.
+var brightnessLevels = []int{10, 25, 50, 75, 100}
+
+// addBrightnessMenu builds the Brightness submenu. Each level is watched by its
+// own goroutine, since the number of items isn't known to the main select.
+func addBrightnessMenu(d *daemon.Daemon) {
+	parent := systray.AddMenuItem("Brightness", "Set the device brightness")
+	for _, pct := range brightnessLevels {
+		item := parent.AddSubMenuItem(fmt.Sprintf("%d%%", pct), "")
+		go func(item *systray.MenuItem, pct int) {
+			for range item.ClickedCh {
+				if err := d.SetBrightness(pct); err != nil {
+					log.Printf("setting brightness to %d%%: %v", pct, err)
+					continue
+				}
+				setTrayTooltip(pct)
+			}
+		}(item, pct)
+	}
+}
+
+// appName is how the app introduces itself to the desktop.
+const appName = "govee-sync"
+
 // guiBinary is the native Wails config window launched by the tray.
-const guiBinary = "govee-sync-gui"
+const guiBinary = appName + "-gui"
 
 // launchGUI spawns the config GUI (the govee-sync-gui binary) as a detached
 // child process. It writes the config file and exits; the daemon reacts to the
