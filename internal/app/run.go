@@ -17,12 +17,22 @@ import (
 	"github.com/dov-vai/govee-sync/internal/screen"
 )
 
+// Hooks lets the caller observe state the pipeline discovers at runtime. All
+// fields are optional; a nil hook is simply not called.
+type Hooks struct {
+	// OnRestoreToken reports the portal restore token issued when video mode
+	// opens its screen-cast session. The daemon persists it to the config so the
+	// next start skips the picker. It fires once per session start, on the
+	// pipeline's goroutine, and may report the same token as last time.
+	OnRestoreToken func(token string)
+}
+
 // Run builds the pipeline described by cfg and streams it until ctx is
 // cancelled, then tears everything down. Returns nil on a clean cancel.
 //
 // For "off" it holds without touching the device until cancelled, so the daemon
 // can treat every mode (including off) as a cancellable runner.
-func Run(ctx context.Context, cfg config.Config) error {
+func Run(ctx context.Context, cfg config.Config, hooks Hooks) error {
 	if cfg.Mode == "off" {
 		<-ctx.Done()
 		return nil
@@ -36,7 +46,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 
 	switch cfg.Mode {
 	case "video":
-		return runVideo(ctx, cfg, c)
+		return runVideo(ctx, cfg, c, hooks)
 	case "audio":
 		return runAudio(ctx, cfg, c)
 	default:
@@ -59,14 +69,21 @@ func newController(cfg config.Config) (*govee.LANController, error) {
 	)
 }
 
-func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget) error {
-	sess, err := screen.Open()
+func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, hooks Hooks) error {
+	v := cfg.Video
+
+	sess, err := screen.Open(v.RestoreToken)
 	if err != nil {
 		return err
 	}
 	defer sess.Close()
 
-	v := cfg.Video
+	// Persist the token the portal just issued (it reissues one per start), so a
+	// later restart restores this monitor instead of prompting.
+	if hooks.OnRestoreToken != nil && sess.RestoreToken != "" {
+		hooks.OnRestoreToken(sess.RestoreToken)
+	}
+
 	cap, err := screen.NewCapturer(sess.FD, sess.NodeID, v.FPS)
 	if err != nil {
 		return err

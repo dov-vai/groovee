@@ -1,6 +1,6 @@
 import { state } from "./state";
 import { $, el, inputVal, inputInt } from "./dom";
-import { AudioSources, Defaults, type AudioSource } from "./api";
+import { AudioSources, Defaults, ClearRestoreToken, type AudioSource } from "./api";
 import { icon } from "./icons";
 import { config } from "../wailsjs/go/models";
 
@@ -128,8 +128,25 @@ export function initForm(): void {
   };
   $("btn-addstop").onclick = () => { $("a-stops").appendChild(stopRow("#ffffff")); updatePreview(); };
   $("btn-addbar").onclick = () => $("bars").appendChild(barRow({ start: 0, count: 10 }));
+  $("btn-repick").onclick = () => void repickMonitor();
 
   void loadSources();
+}
+
+// repickMonitor forgets the remembered monitor. The daemon notices the cleared
+// token and reopens the portal, so the picker returns — right away if video sync
+// is running, otherwise the next time it starts. The button confirms in place,
+// since with video off there's nothing else to see.
+async function repickMonitor(): Promise<void> {
+  const btn = $<HTMLButtonElement>("btn-repick");
+  const label = btn.innerHTML;
+  try {
+    await ClearRestoreToken();
+    btn.textContent = "Cleared";
+  } catch (e) {
+    btn.textContent = `Failed: ${e}`;
+  }
+  setTimeout(() => (btn.innerHTML = label), 1500);
 }
 
 // ---- audio sources dropdown ----

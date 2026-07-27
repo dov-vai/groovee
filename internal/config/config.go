@@ -35,6 +35,13 @@ type Video struct {
 	Saturation   float64      `json:"saturation"`   // >1 pops
 	GammaCorrect bool         `json:"gammaCorrect"` // average edge pixels in linear light
 	Mapping      []BarMapping `json:"mapping"`      // per-bar screen-edge assignment/orientation
+
+	// RestoreToken remembers the monitor picked in the portal's screen-share
+	// dialog so restarting video sync doesn't re-prompt. It is daemon-owned:
+	// the portal reissues it on every start and the daemon writes it back here.
+	// Clearing it is the "pick a different monitor" gesture — the next start
+	// shows the picker again (the GUI's ClearRestoreToken does exactly that).
+	RestoreToken string `json:"restoreToken,omitempty"`
 }
 
 // Audio is the audio-reactive mode. It picks one audio Effect and holds each

@@ -6,6 +6,8 @@ import {govee} from '../models';
 
 export function AudioSources():Promise<Array<audio.Source>>;
 
+export function ClearRestoreToken():Promise<void>;
+
 export function Defaults():Promise<config.Config>;
 
 export function Discover():Promise<Array<govee.Device>>;

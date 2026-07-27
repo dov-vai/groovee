@@ -10,6 +10,7 @@ import {
   Quit,
   SetBrightness,
   AudioSources,
+  ClearRestoreToken,
 } from "../wailsjs/go/main/App";
 import type { config, govee, audio } from "../wailsjs/go/models";
 
@@ -17,4 +18,13 @@ export type Config = config.Config;
 export type Device = govee.Device;
 export type AudioSource = audio.Source;
 
-export { GetConfig, SaveConfig, Defaults, Discover, Quit, SetBrightness, AudioSources };
+export {
+  GetConfig,
+  SaveConfig,
+  Defaults,
+  Discover,
+  Quit,
+  SetBrightness,
+  AudioSources,
+  ClearRestoreToken,
+};

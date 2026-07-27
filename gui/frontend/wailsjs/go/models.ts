@@ -180,6 +180,7 @@ export namespace config {
 	    saturation: number;
 	    gammaCorrect: boolean;
 	    mapping: BarMapping[];
+	    restoreToken?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Video(source);
@@ -194,6 +195,7 @@ export namespace config {
 	        this.saturation = source["saturation"];
 	        this.gammaCorrect = source["gammaCorrect"];
 	        this.mapping = this.convertValues(source["mapping"], BarMapping);
+	        this.restoreToken = source["restoreToken"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

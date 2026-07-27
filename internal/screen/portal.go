@@ -28,6 +28,11 @@ const (
 	cursorHidden  = uint32(1)
 )
 
+// persistExplicit asks the portal to remember this share until the user
+// explicitly revokes it, which is what makes a restore token outlive a reboot.
+// Requires ScreenCast interface version 4; older portals ignore the token.
+const persistExplicit = uint32(2)
+
 // Session is an open portal ScreenCast session bound to one PipeWire node.
 type Session struct {
 	conn    *dbus.Conn
@@ -36,6 +41,12 @@ type Session struct {
 
 	NodeID uint32 // PipeWire node to capture
 	FD     int    // PipeWire remote fd (owned; released by Close)
+
+	// RestoreToken, when non-empty, restores this exact share on a later Open
+	// without showing the picker. The portal issues a fresh token on every
+	// successful Start, so callers must persist the newest one, not the one
+	// they passed in.
+	RestoreToken string
 }
 
 var tokenSeq uint64
@@ -44,10 +55,18 @@ func nextToken(prefix string) string {
 	return fmt.Sprintf("govsync_%s_%d", prefix, atomic.AddUint64(&tokenSeq, 1))
 }
 
-// Open negotiates a monitor ScreenCast session. It blocks while the compositor
-// shows its screen-picker dialog; the user must approve the share. The chosen
-// PipeWire node and remote fd are stored on the returned Session.
-func Open() (*Session, error) {
+// Open negotiates a monitor ScreenCast session.
+//
+// With an empty restoreToken it blocks while the compositor shows its
+// screen-picker dialog and the user approves the share. With a token from a
+// previous session the compositor restores that monitor silently — this is what
+// lets the daemon restart video sync (after a config change, a lock, or a
+// reboot) without prompting. A stale or rejected token is not an error: the
+// portal just falls back to showing the picker.
+//
+// The chosen PipeWire node, remote fd, and a freshly issued RestoreToken are
+// stored on the returned Session.
+func Open(restoreToken string) (*Session, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
 		return nil, fmt.Errorf("connect session bus: %w", err)
@@ -69,7 +88,7 @@ func Open() (*Session, error) {
 		conn.Close()
 		return nil, err
 	}
-	if err := s.selectMonitor(); err != nil {
+	if err := s.selectMonitor(restoreToken); err != nil {
 		s.Close()
 		return nil, err
 	}
@@ -129,12 +148,16 @@ func (s *Session) createSession() error {
 	return nil
 }
 
-func (s *Session) selectMonitor() error {
+func (s *Session) selectMonitor(restoreToken string) error {
 	opts := map[string]dbus.Variant{
 		"handle_token": dbus.MakeVariant(nextToken("req")),
 		"types":        dbus.MakeVariant(sourceMonitor),
 		"multiple":     dbus.MakeVariant(false),
 		"cursor_mode":  dbus.MakeVariant(cursorHidden),
+		"persist_mode": dbus.MakeVariant(persistExplicit),
+	}
+	if restoreToken != "" {
+		opts["restore_token"] = dbus.MakeVariant(restoreToken)
 	}
 	_, err := s.call(scIface+".SelectSources", s.session, opts)
 	return err
@@ -167,6 +190,14 @@ func (s *Session) start() error {
 		return fmt.Errorf("Start: no monitor selected")
 	}
 	s.NodeID = streams[0].NodeID
+
+	// Present only when the portal honored persist_mode. Absent (older portal,
+	// or the user declined to persist) just means the next Open shows the picker.
+	if v, ok := res["restore_token"]; ok {
+		if tok, ok := v.Value().(string); ok {
+			s.RestoreToken = tok
+		}
+	}
 	return nil
 }
 

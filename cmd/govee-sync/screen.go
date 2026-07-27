@@ -30,7 +30,9 @@ func runScreen(args []string) error {
 	defer c.Close()
 
 	fmt.Println("Requesting screen access (approve the share in the KDE dialog)...")
-	sess, err := screen.Open()
+	// No token: the one-shot CLI always picks fresh (the daemon is what
+	// remembers a monitor across runs).
+	sess, err := screen.Open("")
 	if err != nil {
 		return err
 	}

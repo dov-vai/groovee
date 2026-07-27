@@ -166,12 +166,42 @@ func (d *Daemon) apply(cfg config.Config) {
 	d.hasApplied = true
 
 	done := d.done
+	hooks := app.Hooks{OnRestoreToken: d.saveRestoreToken}
 	go func() {
 		defer close(done)
-		if err := app.Run(rctx, cfg); err != nil {
+		if err := app.Run(rctx, cfg, hooks); err != nil {
 			log.Printf("mode %q stopped: %v", cfg.Mode, err)
 		}
 	}()
+}
+
+// saveRestoreToken persists the portal's screen-share token so the next video
+// start skips the picker.
+//
+// It updates the applied config in step with the file: without that, writing the
+// token would look like an external edit to the watcher and restart the very
+// pipeline that just produced it — a fresh token every round, so it would never
+// settle.
+func (d *Daemon) saveRestoreToken(token string) {
+	d.mu.Lock()
+	if d.applied.Video.RestoreToken == token {
+		d.mu.Unlock()
+		return // portal reissued the same token; nothing to write
+	}
+	d.applied.Video.RestoreToken = token
+	cfg := d.applied
+	d.mu.Unlock()
+
+	// Merge into what's on disk rather than writing our snapshot wholesale: the
+	// user may have saved unrelated edits from the GUI since this pipeline
+	// started, and those are still pending a debounced reload.
+	if onDisk, err := config.Load(); err == nil {
+		onDisk.Video.RestoreToken = token
+		cfg = onDisk
+	}
+	if err := config.Save(cfg); err != nil {
+		log.Printf("saving screen restore token: %v", err)
+	}
 }
 
 // stop cancels the running effect and waits for its cleanup.

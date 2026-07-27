@@ -6,6 +6,10 @@ export function AudioSources() {
   return window['go']['main']['App']['AudioSources']();
 }
 
+export function ClearRestoreToken() {
+  return window['go']['main']['App']['ClearRestoreToken']();
+}
+
 export function Defaults() {
   return window['go']['main']['App']['Defaults']();
 }

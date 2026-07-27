@@ -32,7 +32,30 @@ func (a *App) GetConfig() config.Config {
 }
 
 // SaveConfig writes the config atomically; the daemon applies it.
+//
+// video.restoreToken is daemon-owned and refreshed on every screen-cast start,
+// so the value this form loaded may already be stale. Carry the on-disk one
+// through instead of writing ours back — deliberately forgetting the monitor
+// goes through ClearRestoreToken.
 func (a *App) SaveConfig(cfg config.Config) error {
+	if cur, err := config.Load(); err == nil {
+		cfg.Video.RestoreToken = cur.Video.RestoreToken
+	}
+	return config.Save(cfg)
+}
+
+// ClearRestoreToken forgets the remembered monitor. The daemon sees the empty
+// token on its next reload and reopens the portal, which shows the picker again
+// — immediately if video sync is currently running, otherwise when it next starts.
+func (a *App) ClearRestoreToken() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if cfg.Video.RestoreToken == "" {
+		return nil
+	}
+	cfg.Video.RestoreToken = ""
 	return config.Save(cfg)
 }
 
