@@ -1,10 +1,17 @@
 // Package daemon runs the sync pipeline and reacts to config-file changes. It's
 // the long-lived half of the app; the GUI is spawned on demand and the config
 // file is the only contract between them.
+//
+// Run's goroutine owns the pipeline's lifecycle. Everything that could start or
+// stop it — a config change, a tray click, the screen locking, the machine
+// suspending — is funnelled into that one loop, so starts and stops can't
+// interleave and stopping never has to happen while holding a lock the running
+// pipeline might want.
 package daemon
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -14,6 +21,9 @@ import (
 
 	"github.com/dov-vai/govee-sync/internal/app"
 	"github.com/dov-vai/govee-sync/internal/config"
+	"github.com/dov-vai/govee-sync/internal/govee"
+	"github.com/dov-vai/govee-sync/internal/screen"
+	"github.com/dov-vai/govee-sync/internal/session"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -21,24 +31,51 @@ import (
 // several) into a single reload.
 const debounce = 200 * time.Millisecond
 
+// Restart pacing after the pipeline fails on its own.
+const (
+	minBackoff = time.Second
+	maxBackoff = 30 * time.Second
+	// settled is how long a pipeline must have run for its failure to count as
+	// fresh trouble rather than a continuing outage, so a device that drops once
+	// an hour doesn't inherit the backoff from last time.
+	settled = 30 * time.Second
+)
+
 // Daemon owns the running effect and swaps it when the config changes.
 type Daemon struct {
 	ctx context.Context // base context, cancelled on shutdown
 
+	reloads chan chan struct{} // reload requests from outside Run's loop
+	tokens  chan string        // portal restore tokens from the pipeline
+
+	// mu guards the fields the tray reads from its own goroutine. It is never
+	// held while waiting on the pipeline.
 	mu         sync.Mutex
-	applied    config.Config      // config currently running
-	hasApplied bool               // whether applied has been set yet
-	cancel     context.CancelFunc // cancels the current runner
-	done       chan struct{}      // closed when the current runner exits
+	applied    config.Config // config currently running
+	hasApplied bool          // whether applied has been set yet
+
+	// Owned by Run's goroutine; no locking.
+	cancel   context.CancelFunc // cancels the current runner
+	done     chan struct{}      // closed when the current runner exits
+	locked   bool               // screen is locked
+	sleeping bool               // machine is suspending
 }
 
 // New creates an idle daemon. Call Run to start it.
-func New() *Daemon { return &Daemon{} }
+func New() *Daemon {
+	return &Daemon{
+		reloads: make(chan chan struct{}, 8),
+		tokens:  make(chan string, 4),
+	}
+}
 
 // Run applies the current config, watches for changes, and reacts until ctx is
 // cancelled. It blocks until then, tearing the running effect down on return.
 func (d *Daemon) Run(ctx context.Context) error {
+	// Under the lock: the tray may already be calling Reload, which needs it.
+	d.mu.Lock()
 	d.ctx = ctx
+	d.mu.Unlock()
 
 	path, err := config.Path()
 	if err != nil {
@@ -55,7 +92,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		log.Printf("config load failed, starting idle: %v", err)
 		cfg = config.Default()
 	}
-	d.apply(cfg)
+	d.applyConfig(cfg)
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -68,6 +105,15 @@ func (d *Daemon) Run(ctx context.Context) error {
 		return err
 	}
 	log.Printf("watching %s", path)
+
+	// A nil channel blocks forever in select, so a desktop with no lock or sleep
+	// signals simply never takes that branch.
+	var events <-chan session.Event
+	if w, err := session.Watch(ctx); err != nil {
+		log.Printf("session events unavailable, lights stay as-is on lock/sleep: %v", err)
+	} else {
+		events = w.C
+	}
 
 	var timer *time.Timer
 	timerC := make(<-chan time.Time) // nil until a timer is armed
@@ -103,29 +149,59 @@ func (d *Daemon) Run(ctx context.Context) error {
 
 		case <-timerC:
 			timerC = nil
-			d.Reload()
+			d.reload()
+
+		case ack := <-d.reloads:
+			d.reload()
+			if ack != nil {
+				close(ack)
+			}
+
+		case <-d.done:
+			// The pipeline gave up by itself rather than being cancelled (it
+			// only does that when retrying is pointless, e.g. a declined screen
+			// share). Drop the handles so the daemon doesn't go on believing
+			// something is running and skip restarting it later.
+			d.cancel = nil
+			d.done = nil
+
+		case token := <-d.tokens:
+			d.persistToken(token)
+
+		case ev := <-events:
+			d.handleSession(ev)
 		}
 	}
 }
 
 // Reload re-reads the config file and swaps the running effect if it changed. A
 // parse error keeps the last-good config running (logged, never fatal). Safe to
-// call directly (e.g. from the tray) for an instant reaction without waiting for
-// the debounced watcher.
+// call from another goroutine (e.g. the tray); it returns once the reload has
+// been applied, so the caller can read CurrentMode straight after.
 func (d *Daemon) Reload() {
-	cfg, err := config.Load()
-	if err != nil {
-		log.Printf("config reload failed, keeping current: %v", err)
+	ctx := d.baseCtx()
+	if ctx == nil {
+		// Not started yet — the tray can be up before Run is. Nothing to do:
+		// Run's initial load reads the same file this caller just wrote.
 		return
 	}
+	ack := make(chan struct{})
+	select {
+	case d.reloads <- ack:
+	case <-ctx.Done():
+		return
+	}
+	select {
+	case <-ack:
+	case <-ctx.Done():
+	}
+}
+
+// baseCtx returns the context Run was given, or nil if it hasn't started.
+func (d *Daemon) baseCtx() context.Context {
 	d.mu.Lock()
-	same := d.hasApplied && reflect.DeepEqual(cfg, d.applied)
-	d.mu.Unlock()
-	if same {
-		return
-	}
-	log.Printf("config changed → mode %q", cfg.Mode)
-	d.apply(cfg)
+	defer d.mu.Unlock()
+	return d.ctx
 }
 
 // SetMode switches the active sync mode: it rewrites the config file (so the GUI
@@ -153,36 +229,213 @@ func (d *Daemon) CurrentMode() string {
 	return d.applied.Mode
 }
 
-// apply stops the running effect and starts the one described by cfg.
-func (d *Daemon) apply(cfg config.Config) {
+// reload re-reads the config and restarts the pipeline if anything changed.
+// Runs on Run's goroutine.
+func (d *Daemon) reload() {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Printf("config reload failed, keeping current: %v", err)
+		return
+	}
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.stopLocked()
+	same := d.hasApplied && reflect.DeepEqual(cfg, d.applied)
+	d.mu.Unlock()
+	if same {
+		return
+	}
+	log.Printf("config changed → mode %q", cfg.Mode)
+	d.applyConfig(cfg)
+}
 
-	rctx, cancel := context.WithCancel(d.ctx)
-	d.cancel = cancel
-	d.done = make(chan struct{})
+// applyConfig stops the running effect and starts the one described by cfg,
+// unless the session currently says the lights should stay parked.
+func (d *Daemon) applyConfig(cfg config.Config) {
+	d.stop()
+	d.mu.Lock()
 	d.applied = cfg
 	d.hasApplied = true
+	d.mu.Unlock()
+
+	if shouldRun(cfg, d.locked, d.sleeping) {
+		d.start(cfg, false)
+	}
+}
+
+// handleSession folds a lock/sleep transition into the pipeline state. Done must
+// be called when we're finished: for a suspend it's what releases the inhibitor
+// and lets the machine actually go to sleep.
+func (d *Daemon) handleSession(ev session.Event) {
+	defer ev.Done()
+
+	switch ev.Kind {
+	case session.Locked:
+		d.locked = true
+	case session.Unlocked:
+		d.locked = false
+	case session.Sleeping:
+		d.sleeping = true
+	case session.Resumed:
+		d.sleeping = false
+	}
+	log.Printf("session %s", ev.Kind)
+	d.syncSession()
+}
+
+// syncSession brings the pipeline in line with the session state, powering the
+// lights off when the session takes them away and back on when it returns them.
+//
+// Powering off is the point: stopping alone leaves the device on its last
+// non-streaming setting, which is why the bars used to pop back to a static
+// color instead of going dark.
+func (d *Daemon) syncSession() {
+	d.mu.Lock()
+	cfg, ok := d.applied, d.hasApplied
+	d.mu.Unlock()
+	if !ok {
+		return
+	}
+
+	want := shouldRun(cfg, d.locked, d.sleeping)
+	if want == (d.cancel != nil) {
+		return
+	}
+	if !want {
+		d.stop() // let the pipeline leave streaming mode before the lights go out
+		if err := setPower(cfg, false); err != nil {
+			log.Printf("powering the lights off: %v", err)
+		}
+		return
+	}
+	d.start(cfg, true) // we parked the lights, so switch them back on
+}
+
+// shouldRun reports whether cfg's pipeline belongs running given the session
+// state. Mode "off" always counts as running — it holds an idle runner and there
+// is nothing to park.
+func shouldRun(cfg config.Config, locked, sleeping bool) bool {
+	if cfg.Mode == "off" {
+		return true
+	}
+	if sleeping {
+		return false
+	}
+	if !locked {
+		return true
+	}
+	switch cfg.Session.OnLock {
+	case config.OnLockIgnore:
+		return true
+	case config.OnLockKeepAudio:
+		// Video can't survive a lock either way: the compositor tears the screen
+		// cast down, so there'd be nothing left to mirror.
+		return cfg.Mode == "audio"
+	default: // config.OnLockOff
+		return false
+	}
+}
+
+// setPower sends a one-off power command, binding an ephemeral port so it never
+// contends for :4002. It's a no-op when no device is configured.
+func setPower(cfg config.Config, on bool) error {
+	if cfg.Device.IP == "" {
+		return nil
+	}
+	c, err := govee.NewLANController(
+		govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
+		govee.WithListenPort(0),
+	)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.SetPower(on)
+}
+
+// start launches the pipeline for cfg under a fresh cancellable context.
+// restorePower asks it to switch the lights back on first, for the case where
+// the session parked them.
+func (d *Daemon) start(cfg config.Config, restorePower bool) {
+	rctx, cancel := context.WithCancel(d.baseCtx())
+	d.cancel = cancel
+	d.done = make(chan struct{})
 
 	done := d.done
-	hooks := app.Hooks{OnRestoreToken: d.saveRestoreToken}
 	go func() {
 		defer close(done)
-		if err := app.Run(rctx, cfg, hooks); err != nil {
-			log.Printf("mode %q stopped: %v", cfg.Mode, err)
-		}
+		d.supervise(rctx, cfg, restorePower)
 	}()
 }
 
-// saveRestoreToken persists the portal's screen-share token so the next video
-// start skips the picker.
+// supervise runs the pipeline, restarting it after a failure until ctx is
+// cancelled.
+//
+// Without this a single error stops syncing for good, with only a tray click to
+// revive it — and the errors here are ordinary and temporary: the device
+// unreachable for the seconds the network takes to return after a resume, or a
+// screen cast the compositor dropped. Retrying video sync is only tolerable
+// because the portal restore token makes a restart silent; a share the user
+// actually declined is the one failure worth giving up on.
+func (d *Daemon) supervise(ctx context.Context, cfg config.Config, restorePower bool) {
+	hooks := app.Hooks{OnRestoreToken: d.reportToken}
+	backoff := minBackoff
+	for {
+		// Retried alongside the pipeline, not once up front: after a resume the
+		// network is often not back yet, and streaming to a device we failed to
+		// switch on would leave the bars dark with everything looking healthy.
+		if restorePower {
+			if err := setPower(cfg, true); err != nil {
+				log.Printf("powering the lights on: %v", err)
+			} else {
+				restorePower = false
+			}
+		}
+
+		started := time.Now()
+		err := app.Run(ctx, cfg, hooks)
+		if ctx.Err() != nil {
+			return // cancelled: a normal stop, not a failure
+		}
+		if errors.Is(err, screen.ErrDeclined) {
+			log.Printf("mode %q: screen share declined, not retrying", cfg.Mode)
+			return
+		}
+		if err != nil {
+			log.Printf("mode %q failed: %v (retrying in %s)", cfg.Mode, err, backoff)
+		} else {
+			log.Printf("mode %q ended unexpectedly (retrying in %s)", cfg.Mode, backoff)
+		}
+		if time.Since(started) >= settled {
+			backoff = minBackoff // it had been running fine; this is fresh trouble
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, maxBackoff)
+	}
+}
+
+// reportToken hands a portal restore token to Run's loop. The send must not
+// block: this runs on the pipeline's goroutine, which Run may be waiting on in
+// stop(). Dropping a token costs a picker prompt; blocking would cost the daemon.
+func (d *Daemon) reportToken(token string) {
+	select {
+	case d.tokens <- token:
+	default:
+		log.Printf("dropped a screen restore token; the picker may reappear")
+	}
+}
+
+// persistToken saves the portal's screen-share token so the next video start
+// skips the picker.
 //
 // It updates the applied config in step with the file: without that, writing the
 // token would look like an external edit to the watcher and restart the very
 // pipeline that just produced it — a fresh token every round, so it would never
 // settle.
-func (d *Daemon) saveRestoreToken(token string) {
+func (d *Daemon) persistToken(token string) {
 	d.mu.Lock()
 	if d.applied.Video.RestoreToken == token {
 		d.mu.Unlock()
@@ -204,14 +457,9 @@ func (d *Daemon) saveRestoreToken(token string) {
 	}
 }
 
-// stop cancels the running effect and waits for its cleanup.
+// stop cancels the running pipeline and waits for its cleanup. Runs on Run's
+// goroutine.
 func (d *Daemon) stop() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.stopLocked()
-}
-
-func (d *Daemon) stopLocked() {
 	if d.cancel == nil {
 		return
 	}

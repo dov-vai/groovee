@@ -172,6 +172,18 @@ export namespace config {
 		    return a;
 		}
 	}
+	export class Session {
+	    onLock: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Session(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.onLock = source["onLock"];
+	    }
+	}
 	export class Video {
 	    fps: number;
 	    edgeFrac: number;
@@ -235,6 +247,7 @@ export namespace config {
 	    mode: string;
 	    video: Video;
 	    audio: Audio;
+	    session: Session;
 	    layout?: LayoutConfig;
 	
 	    static createFrom(source: any = {}) {
@@ -247,6 +260,7 @@ export namespace config {
 	        this.mode = source["mode"];
 	        this.video = this.convertValues(source["video"], Video);
 	        this.audio = this.convertValues(source["audio"], Audio);
+	        this.session = this.convertValues(source["session"], Session);
 	        this.layout = this.convertValues(source["layout"], LayoutConfig);
 	    }
 	
@@ -268,6 +282,7 @@ export namespace config {
 		    return a;
 		}
 	}
+	
 	
 	
 	

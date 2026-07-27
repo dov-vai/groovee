@@ -39,6 +39,13 @@
       <div class="sub-head">Manual device</div>
       <div class="field"><label>IP address</label><input type="text" id="dev-ip" placeholder="192.168.1.200"></div>
       <div class="field"><label>Model</label><input type="text" id="dev-model" placeholder="H6046"></div>
+      <div class="sub-head">When the screen locks</div>
+      <div class="field"><label>Lights</label><select id="s-onlock">
+        <option value="off">Turn off</option>
+        <option value="keepAudio">Keep audio sync running</option>
+        <option value="ignore">Do nothing</option>
+      </select></div>
+      <p class="hint">Restored on unlock. Sleep always turns them off.</p>
       <div class="sub-head">Geometry override</div>
       <div class="field toggle"><label>Override</label>
         <label class="switch"><input type="checkbox" id="lay-on"><span></span></label>

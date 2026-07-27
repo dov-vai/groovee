@@ -58,6 +58,8 @@ export function render(): void {
   renderThemes();
   renderStops(th.gradient && th.gradient.length ? th.gradient : ["#00ff00", "#ff0000"]);
 
+  $<HTMLSelectElement>("s-onlock").value = cfg.session?.onLock || "off";
+
   const lay = cfg.layout;
   $<HTMLInputElement>("lay-on").checked = !!lay;
   if (lay) {
@@ -99,6 +101,8 @@ export function collect(): void {
   a.bassBounce.theme = themeKey === "custom"
     ? config.Theme.createFrom({ gradient: rows("a-stops").map((d) => d.querySelector<HTMLInputElement>(".s-col")!.value) })
     : config.Theme.createFrom({ preset: themeKey });
+
+  cfg.session = config.Session.createFrom({ onLock: $<HTMLSelectElement>("s-onlock").value });
 
   cfg.layout = $<HTMLInputElement>("lay-on").checked
     ? config.LayoutConfig.createFrom({

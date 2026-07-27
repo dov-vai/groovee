@@ -13,12 +13,35 @@ import (
 
 // Config is the whole configuration document.
 type Config struct {
-	Device Device        `json:"device"`
-	Mode   string        `json:"mode"` // "off" | "video" | "audio"
-	Video  Video         `json:"video"`
-	Audio  Audio         `json:"audio"`
-	Layout *LayoutConfig `json:"layout,omitempty"` // optional geometry override
+	Device  Device        `json:"device"`
+	Mode    string        `json:"mode"` // "off" | "video" | "audio"
+	Video   Video         `json:"video"`
+	Audio   Audio         `json:"audio"`
+	Session Session       `json:"session"`
+	Layout  *LayoutConfig `json:"layout,omitempty"` // optional geometry override
 }
+
+// Session controls what syncing does when the desktop session goes away.
+//
+// Only locking is a preference. Suspend is not: while the machine sleeps
+// nothing drives the lights, so they'd sit on a frozen frame until the device
+// drops out of streaming mode on its own — the daemon always powers them off
+// before sleep and picks back up on resume.
+type Session struct {
+	// OnLock is what to do while the screen is locked:
+	//   "off"       — stop syncing and power the lights off (restored on unlock)
+	//   "keepAudio" — audio keeps running; video stops and powers off, since the
+	//                 compositor tears the screen cast down at lock anyway
+	//   "ignore"    — carry on
+	OnLock string `json:"onLock"`
+}
+
+// Lock behaviors for Session.OnLock.
+const (
+	OnLockOff       = "off"
+	OnLockKeepAudio = "keepAudio"
+	OnLockIgnore    = "ignore"
+)
 
 // Device identifies the target light.
 type Device struct {
@@ -117,6 +140,7 @@ func Default() Config {
 				Theme:        Theme{Preset: "vu"},
 			},
 		},
+		Session: Session{OnLock: OnLockOff},
 	}
 }
 
@@ -218,6 +242,11 @@ func (c Config) Validate() error {
 		default:
 			return fmt.Errorf("unknown audio effect %q", c.Audio.Effect)
 		}
+	}
+	switch c.Session.OnLock {
+	case OnLockOff, OnLockKeepAudio, OnLockIgnore:
+	default:
+		return fmt.Errorf("unknown session.onLock %q", c.Session.OnLock)
 	}
 	if c.Layout != nil {
 		if c.Layout.Segments <= 0 {

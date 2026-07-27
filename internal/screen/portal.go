@@ -8,11 +8,17 @@
 package screen
 
 import (
+	"errors"
 	"fmt"
 	"sync/atomic"
 
 	"github.com/godbus/dbus/v5"
 )
+
+// ErrDeclined reports that the user dismissed the portal's screen-share dialog.
+// Callers that retry on failure should not retry this one: the answer was no,
+// and asking again just puts the dialog back up.
+var ErrDeclined = errors.New("screen share declined")
 
 const (
 	portalBus  = "org.freedesktop.portal.Desktop"
@@ -123,8 +129,13 @@ func (s *Session) call(method string, args ...interface{}) (map[string]dbus.Vari
 		if err := dbus.Store(sig.Body, &code, &results); err != nil {
 			return nil, fmt.Errorf("%s response: %w", method, err)
 		}
+		// Response 1 is the spec's "user cancelled the interaction"; 2 is a
+		// failure the user didn't choose.
+		if code == 1 {
+			return nil, fmt.Errorf("%s: %w", method, ErrDeclined)
+		}
 		if code != 0 {
-			return nil, fmt.Errorf("%s cancelled or failed (response %d)", method, code)
+			return nil, fmt.Errorf("%s failed (response %d)", method, code)
 		}
 		return results, nil
 	}
