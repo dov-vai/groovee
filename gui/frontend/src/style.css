@@ -62,7 +62,7 @@ h1 {
   align-items: center;
   gap: 4px;
 }
-.zoom #z-val {
+.zoom .val {
   color: var(--muted);
   font-size: 12px;
   min-width: 42px;
@@ -328,14 +328,6 @@ input[type="number"]:focus {
   color: #0b1220;
 }
 
-/* mode panels: only the active one shows */
-.mode-panel {
-  display: none;
-}
-.mode-panel.show {
-  display: block;
-}
-
 /* device list */
 .devices {
   display: flex;
@@ -471,6 +463,9 @@ input[type="number"]:focus {
   border-radius: 6px;
   font-size: 12px;
 }
+.barrow input[type="number"] {
+  min-width: 64px;
+}
 .chip.on {
   background: var(--accent);
   color: #0b1220;
@@ -487,10 +482,6 @@ input[type="color"] {
 }
 
 /* advanced disclosure */
-.adv {
-  margin-top: 12px;
-}
-.adv > summary,
 .adv-card > summary {
   cursor: pointer;
   color: var(--muted);
@@ -521,14 +512,14 @@ summary::-webkit-details-marker {
   padding: 14px 0 10px;
   background: linear-gradient(transparent, var(--bg) 45%);
 }
-#status {
+.status {
   color: var(--muted);
   font-size: 12px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
-#status .ico {
+.status .ico {
   color: var(--accent2);
 }
 
@@ -593,7 +584,7 @@ select:focus {
   gap: 6px;
 }
 
-#errbar {
+.errbar {
   background: #7f1d1d;
   color: #fff;
   border: 1px solid #b91c1c;
