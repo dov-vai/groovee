@@ -9,6 +9,7 @@ import {
   Discover,
   Quit,
   SetBrightness,
+  DeviceBrightness,
   AudioSources,
   ClearRestoreToken,
 } from "../wailsjs/go/main/App";
@@ -25,6 +26,7 @@ export {
   Discover,
   Quit,
   SetBrightness,
+  DeviceBrightness,
   AudioSources,
   ClearRestoreToken,
 };

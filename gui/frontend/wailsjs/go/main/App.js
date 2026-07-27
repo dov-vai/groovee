@@ -14,6 +14,10 @@ export function Defaults() {
   return window['go']['main']['App']['Defaults']();
 }
 
+export function DeviceBrightness(arg1) {
+  return window['go']['main']['App']['DeviceBrightness'](arg1);
+}
+
 export function Discover() {
   return window['go']['main']['App']['Discover']();
 }

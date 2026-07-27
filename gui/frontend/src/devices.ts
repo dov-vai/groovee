@@ -2,7 +2,7 @@ import { Discover, type Device } from "./api";
 import { state } from "./state";
 import { $, el } from "./dom";
 import { icon } from "./icons";
-import { refreshBrightness } from "./brightness";
+import { refreshBrightness, syncBrightnessFromDevice } from "./brightness";
 
 // Discovery-first device picker: scans on open, lists found devices to pick
 // from (each carries IP *and* model, so a pick fills both), with manual entry
@@ -35,9 +35,10 @@ async function rescan(): Promise<void> {
   // Auto-select when there's exactly one device and none is chosen yet, so the
   // highlight always reflects real state (no "looks selected but isn't").
   if (found.length === 1 && !state.cfg.device.ip) {
-    select(found[0]);
+    select(found[0]); // select() reads the level itself
   } else {
     render();
+    void syncBrightnessFromDevice();
   }
 }
 
@@ -74,4 +75,5 @@ function select(d: Device): void {
   $<HTMLInputElement>("dev-model").value = state.cfg.device.model || "";
   render();
   refreshBrightness();
+  void syncBrightnessFromDevice();
 }

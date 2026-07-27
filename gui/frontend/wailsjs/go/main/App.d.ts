@@ -10,6 +10,8 @@ export function ClearRestoreToken():Promise<void>;
 
 export function Defaults():Promise<config.Config>;
 
+export function DeviceBrightness(arg1:string):Promise<number>;
+
 export function Discover():Promise<Array<govee.Device>>;
 
 export function GetConfig():Promise<config.Config>;

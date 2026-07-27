@@ -94,6 +94,29 @@ func (a *App) SetBrightness(ip string, percent int) error {
 	return c.SetBrightness(percent)
 }
 
+// DeviceBrightness reads the device's current brightness (1-100), or 0 when it
+// can't be read.
+//
+// Unlike SetBrightness this has to bind :4002, since that's where the device
+// sends replies — so it fails while discovery is holding that port. That's an
+// expected, uninteresting outcome rather than something the UI should report, so
+// it comes back as 0 and the caller keeps whatever it had.
+func (a *App) DeviceBrightness(ip string) int {
+	if ip == "" {
+		return 0
+	}
+	c, err := govee.NewLANController(govee.Device{IP: ip})
+	if err != nil {
+		return 0
+	}
+	defer c.Close()
+	st, err := c.Status()
+	if err != nil {
+		return 0
+	}
+	return st.Brightness
+}
+
 // Quit closes the window (the GUI is on-demand; the daemon keeps running).
 func (a *App) Quit() {
 	wruntime.Quit(a.ctx)
