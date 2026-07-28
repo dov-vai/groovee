@@ -15,8 +15,11 @@ import { SyncCard } from "./components/SyncCard";
 import { TopBar } from "./components/TopBar";
 
 // App owns the config being edited: panels get their branch of it plus a change
-// handler, and hand back a partial. Nothing is written to disk until Save, which
-// is the single commit point for the whole window (brightness included).
+// handler, and hand back a partial. Nothing is written to disk until Save.
+//
+// Brightness is the exception, and deliberately so: it isn't config, it's a
+// command the bars remember themselves, so it applies as you drag — the same
+// way the tray's scroll-to-dim does. See hooks/useBrightness.
 //
 // Discovery lives here rather than in the picker because two screens show the
 // same results — the connect screen and the header popover — and the window
@@ -27,7 +30,6 @@ type Section = "device" | "video" | "audio" | "session";
 
 export default function App() {
   const zoom = useZoom();
-  const brightness = useBrightness();
   const { devices, error: scanError, scanning, scan } = useDiscovery();
   const [cfg, setCfg] = useState<AppConfig | null>(null);
   const [error, setError] = useState("");
@@ -50,6 +52,9 @@ export default function App() {
       window.removeEventListener("unhandledrejection", onRejection);
     };
   }, []);
+
+  const targetIp = cfg?.device.ip ?? "";
+  const brightness = useBrightness(targetIp);
 
   const patch = useCallback(
     <K extends Section>(key: K, values: Partial<AppConfig[K]>) =>
@@ -84,10 +89,14 @@ export default function App() {
   // Show what the bars are actually set to, not what this window last sent.
   // Every route to a new device lands here — auto-select, a pick, a typed
   // address — so the read happens once, where the target settles.
-  const targetIp = cfg?.device.ip;
+  //
+  // Waiting out the scan is the point: reading the level needs :4002, and
+  // discovery holds it. Firing while a scan is in flight gets a failed read and
+  // leaves the stale cached value on screen — which is what you see after
+  // dimming from the tray and reopening this window.
   useEffect(() => {
-    if (targetIp) void brightness.syncFromDevice(targetIp);
-  }, [targetIp, brightness.syncFromDevice]);
+    if (targetIp && !scanning) void brightness.syncFromDevice(targetIp);
+  }, [targetIp, scanning, brightness.syncFromDevice]);
 
   const selectDevice = useCallback(
     (ip: string) => {
@@ -101,7 +110,6 @@ export default function App() {
     if (!cfg) return false;
     try {
       await saveConfig(cfg);
-      await brightness.send(cfg.device.ip); // one-off device command, applied with the config
       setError("");
       return true;
     } catch (e) {

@@ -1,38 +1,60 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrightness, setBrightness } from "../api";
 
-// Brightness is a one-off device command, not synced config (the device persists
-// its own brightness). The slider just tracks a value; it's pushed on Save, so
-// Save stays the single commit point for the whole window.
+// Brightness is a one-off device command, not synced config — the device
+// persists its own level. So it behaves like the tray's scroll-to-dim rather
+// than like the rest of this window: moving the slider reaches the bars on its
+// own, and Save has nothing to do with it.
+//
+// The push waits for the slider to settle. Dragging from 20 to 80 would
+// otherwise put sixty UDP commands on the wire to land on the one that matters.
 //
 // The real level is read back from the device where possible, so the slider
 // shows what the bars are actually doing rather than whatever this window last
-// sent. That read needs :4002 and can lose it to a concurrent scan, so the last
+// sent. That read has to bind :4002 and fails while a scan holds it, so the last
 // value stays cached locally as a fallback.
 const KEY = "govee-brightness";
+const SETTLE_MS = 250;
 
 export interface Brightness {
   percent: number;
+  /** Moves the slider and, once it settles, tells the device. */
   set: (percent: number) => void;
   /** Moves the slider to the device's actual level; keeps the cached value on failure. */
   syncFromDevice: (ip: string) => Promise<void>;
-  /** Pushes the current value to the device. Called from save(). */
-  send: (ip: string) => Promise<void>;
 }
 
-export function useBrightness(): Brightness {
+export function useBrightness(ip: string): Brightness {
   const [percent, setPercent] = useState(() => {
     const cached = parseInt(localStorage.getItem(KEY) ?? "", 10);
     return Number.isFinite(cached) ? cached : 100;
   });
 
+  // Read at send time so a device picked mid-drag still gets the command.
+  const target = useRef(ip);
+  target.current = ip;
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const set = useCallback((next: number) => {
+    setPercent(next);
+    localStorage.setItem(KEY, String(next));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (!target.current) return;
+      // The device may be unreachable; the slider still reflects the intent.
+      void setBrightness(target.current, next).catch(() => {});
+    }, SETTLE_MS);
+  }, []);
+
   // Deliberately not called on every device-field keystroke: this is a UDP round
   // trip. Call it once a device is settled — after a scan, or when one is picked.
-  const syncFromDevice = useCallback(async (ip: string) => {
-    if (!ip) return;
+  const syncFromDevice = useCallback(async (deviceIp: string) => {
+    if (!deviceIp) return;
     let pct = 0;
     try {
-      pct = await getBrightness(ip);
+      pct = await getBrightness(deviceIp);
     } catch {
       return; // keep the cached value
     }
@@ -41,15 +63,5 @@ export function useBrightness(): Brightness {
     localStorage.setItem(KEY, String(pct));
   }, []);
 
-  const send = async (ip: string) => {
-    if (!ip) return;
-    localStorage.setItem(KEY, String(percent));
-    try {
-      await setBrightness(ip, percent);
-    } catch {
-      /* device may be unreachable; ignore */
-    }
-  };
-
-  return { percent, set: setPercent, syncFromDevice, send };
+  return { percent, set, syncFromDevice };
 }
