@@ -55,6 +55,8 @@ var (
 	Ocean   = HueRange{From: 0.5, To: 2.0 / 3} // cyan → blue
 	Rainbow = HueRange{From: 0, To: 1}         // full spectrum
 
+	Groovee = Gradient{Stops: rgb(0x3ebeff, 0xfc32d6, 0xeeaa23)} // blue → magenta → gold
+
 	Nebula = Gradient{Stops: rgb(0x10b981, 0x22d3ee, 0x8b5cf6, 0xf472b6)} // emerald → cyan → violet → rose
 	Dusk   = Gradient{Stops: rgb(0x7e2268, 0xec4899, 0xf97316, 0xfde047)} // magenta → pink → orange → gold
 	Vapor  = Gradient{Stops: rgb(0xec4899, 0x22d3ee, 0xa855f7, 0xf97316)} // pink → cyan → violet → orange

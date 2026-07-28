@@ -189,6 +189,8 @@ func buildTheme(ctx context.Context, t config.Theme) palette.Palette {
 		return palette.Ocean
 	case "rainbow":
 		return palette.Rainbow
+	case "groovee":
+		return palette.Groovee
 	case "nebula":
 		return palette.Nebula
 	case "dusk":

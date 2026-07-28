@@ -28,9 +28,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: frontend,
 		},
-		// Icon is what the window and the taskbar entry show; ProgramName sets
-		// WM_CLASS, which is how the shell matches the window back to the
-		// installed groovee-gui.desktop entry.
+		// ProgramName is the WM_CLASS the shell matches to the .desktop entry.
 		Linux: &linux.Options{
 			Icon:        assets.Icon,
 			ProgramName: "groovee-gui",

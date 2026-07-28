@@ -20,9 +20,12 @@
    without a specificity fight.
 
    The palette is a lit room: a near-black with a trace of violet for the walls,
-   and an accent the colour of a warm bulb — this app's whole job is emitting
-   light, so its accent is a lamp, not a dashboard blue. Amber also stays out of
-   the way of the audio theme swatches, which are already full-spectrum. */
+   and an accent that is a lit bulb rather than a dashboard blue — this app's
+   whole job is emitting light.
+
+   The accent is the app icon's blue. Its magenta is the louder half of the
+   mark, but loud is a logo's job, not a focus ring's — and cool keeps the
+   accent clear of the audio swatches, which run warm. */
 [data-theme="dark"] {
   --radius: 0.7rem;
 
@@ -37,8 +40,8 @@
   --overlay: oklch(0.225 0.012 285);
 
   --default: oklch(0.265 0.012 285);
-  --accent: oklch(0.805 0.145 78);
-  --accent-foreground: oklch(0.185 0.03 78);
+  --accent: oklch(0.72 0.15 252);
+  --accent-foreground: oklch(0.185 0.03 252);
   --success: oklch(0.78 0.155 158);
   --success-foreground: oklch(0.18 0.03 158);
 

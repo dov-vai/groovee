@@ -11,6 +11,8 @@ export interface Preset {
 }
 
 export const PRESETS: Preset[] = [
+  // The app icon's own colours, in the order the mark sweeps through them.
+  { key: "groovee", name: "Groovee", stops: ["#3ebeff", "#fc32d6", "#eeaa23"] },
   { key: "vu", name: "VU", stops: ["#22c55e", "#eab308", "#ef4444"] },
   { key: "fire", name: "Fire", stops: ["#ef4444", "#f97316", "#fde047"] },
   { key: "ocean", name: "Ocean", stops: ["#22d3ee", "#3b82f6", "#1e3a8a"] },

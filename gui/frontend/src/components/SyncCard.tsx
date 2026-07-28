@@ -47,8 +47,11 @@ export function SyncCard({
   );
 }
 
+// Icon beside the label, not above it: stacked, the pair overflows the h-8
+// HeroUI fixes a tab at and can't centre in it. A row fits, so the base tab
+// styles do the whole job and this only adds the gap.
 const ModeTab = ({ id, name, icon }: { id: Mode; name: string; icon: React.ReactNode }) => (
-  <Tabs.Tab className="flex-col items-center justify-center gap-1.5 py-2.5 text-center text-xs font-semibold" id={id}>
+  <Tabs.Tab className="gap-2 text-xs font-semibold" id={id}>
     {icon}
     {name}
     <Tabs.Indicator />
