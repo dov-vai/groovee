@@ -1,21 +1,16 @@
-import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
-import type { Zoom } from "../hooks/useZoom";
+import type { ReactNode } from "react";
 
-export function TopBar({ zoom, zoomIn, zoomOut }: Zoom) {
+// Title on the left; what the window is pointed at and what you can do to it on
+// the right. Save and Settings live here rather than in a footer bar so the
+// window ends where the settings end — nothing follows you down the page.
+
+export function TopBar({ device, actions }: { device?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="topbar">
-      <div>
-        <h1>govee-sync</h1>
-        <p className="sub">Sync your lights to the screen or audio.</p>
-      </div>
-      <div className="zoom" title="Zoom (Ctrl + / - / 0)">
-        <button className="icon" aria-label="Zoom out" onClick={zoomOut}>
-          <MinusIcon />
-        </button>
-        <span className="val">{Math.round(zoom * 100)}%</span>
-        <button className="icon" aria-label="Zoom in" onClick={zoomIn}>
-          <PlusIcon />
-        </button>
+    <header className="mb-4 flex items-center justify-between gap-4">
+      <h1 className="text-lg font-semibold tracking-tight">govee-sync</h1>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {device}
+        {actions}
       </div>
     </header>
   );

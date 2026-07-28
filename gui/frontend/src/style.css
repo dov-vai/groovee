@@ -1,597 +1,105 @@
-:root {
-  /* Dark form controls (select popups, checkboxes, scrollbars) in WebKitGTK. */
-  color-scheme: dark;
-  --bg: #101216;
-  --card: #191c22;
-  --card2: #21252d;
-  --edge: #2c313b;
-  --fg: #e8eaee;
-  --muted: #98a0ac;
-  --accent: #6ea8fe;
-  --accent2: #4ade80;
-  --radius: 12px;
-  accent-color: var(--accent); /* themes range + checkbox natively */
-}
-* {
-  box-sizing: border-box;
-}
-html,
-body {
-  height: 100%;
-}
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font:
-    14px/1.5 system-ui,
-    sans-serif;
-  padding: 20px 20px 8px;
-  -webkit-user-select: none;
-  user-select: none;
-}
-input,
-select {
-  -webkit-user-select: text;
-  user-select: text;
-}
-.wrap {
-  max-width: 640px;
-  margin: 0 auto;
+@import "tailwindcss";
+@import "@heroui/styles";
+
+/* IBM Plex, bundled so the window renders identically offline. The roles are
+   split by meaning, not decoration: Sans labels things a person chose, Mono
+   carries every value a machine reported or measures (levels, addresses, Hz,
+   frame rates, segment indices). */
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
-/* header */
-.topbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 18px;
-}
-h1 {
-  font-size: 21px;
-  margin: 0;
-  letter-spacing: -0.01em;
-}
-.sub {
-  color: var(--muted);
-  margin: 2px 0 0;
-  font-size: 13px;
-}
-.zoom {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.zoom .val {
-  color: var(--muted);
-  font-size: 12px;
-  min-width: 42px;
-  text-align: center;
+/* Theme overrides sit outside every layer, so they win over @heroui/styles
+   without a specificity fight.
+
+   The palette is a lit room: a near-black with a trace of violet for the walls,
+   and an accent the colour of a warm bulb — this app's whole job is emitting
+   light, so its accent is a lamp, not a dashboard blue. Amber also stays out of
+   the way of the audio theme swatches, which are already full-spectrum. */
+[data-theme="dark"] {
+  --radius: 0.7rem;
+
+  --background: oklch(0.155 0.012 285);
+  --background-secondary: oklch(0.185 0.012 285);
+  --foreground: oklch(0.955 0.003 285);
+  --muted: oklch(0.665 0.012 285);
+
+  --surface: oklch(0.205 0.012 285);
+  --surface-secondary: oklch(0.245 0.012 285);
+  --surface-tertiary: oklch(0.285 0.012 285);
+  --overlay: oklch(0.225 0.012 285);
+
+  --default: oklch(0.265 0.012 285);
+  --accent: oklch(0.805 0.145 78);
+  --accent-foreground: oklch(0.185 0.03 78);
+  --success: oklch(0.78 0.155 158);
+  --success-foreground: oklch(0.18 0.03 158);
+
+  --border: oklch(0.315 0.012 285);
+  --separator: oklch(0.275 0.012 285);
+  --focus: var(--accent);
+
+  --field-background: oklch(0.175 0.012 285);
+  --field-border: oklch(0.315 0.012 285);
+  --field-radius: calc(var(--radius) * 0.8);
+
+  --scrollbar-thumb: oklch(0.35 0.012 285);
+  --tooltip-delay: 400ms;
+  --tooltip-close-delay: 100ms;
 }
 
-/* cards */
-.card {
-  background: var(--card);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  padding: 16px 18px;
-  margin-bottom: 14px;
-}
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-h2 {
-  font-size: 14px;
-  margin: 0 0 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-}
-h2 .ico,
-.card-head .ico {
-  color: var(--accent);
-}
-.sub-head {
-  font-size: 12px;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin: 16px 0 8px;
-  font-weight: 600;
-}
-.sub-head .hint {
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 400;
-}
-.sub-head.params-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.sub-head.params-head .link {
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 400;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.hint {
-  color: var(--muted);
-  font-size: 12px;
-}
-.muted {
-  color: var(--muted);
-}
-.center {
-  text-align: center;
-}
+@layer base {
+  html {
+    /* Dark GTK form controls and scrollbars in the WebKitGTK webview. */
+    color-scheme: dark;
+  }
 
-/* inline SVG icons: sized in em so parent font-size still scales them. Block +
-   flex containers keep them vertically centered (no baseline wobble). */
-.ico {
-  width: 1.15em;
-  height: 1.15em;
-  display: block;
-  flex: none;
-}
+  body {
+    /* Chrome-less desktop window: text selection is for values, not the shell. */
+    -webkit-user-select: none;
+    user-select: none;
+  }
 
-/* buttons */
-button {
-  font: inherit;
-  cursor: pointer;
-  border: 0;
-  border-radius: 8px;
-}
-button .ico {
-  vertical-align: -1px;
-}
-.icon {
-  background: var(--card2);
-  color: var(--fg);
-  width: 30px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.icon:hover {
-  background: var(--edge);
-}
-.ghost {
-  background: transparent;
-  color: var(--fg);
-  border: 1px solid var(--edge);
-  padding: 6px 11px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.ghost:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.ghost.small {
-  padding: 4px 9px;
-  font-size: 12px;
-}
-.link {
-  background: none;
-  color: var(--muted);
-  padding: 4px;
-}
-.link:hover {
-  color: var(--accent);
-}
-.primary {
-  background: var(--accent);
-  color: #0b1220;
-  font-weight: 600;
-  padding: 9px 16px;
-}
-.ok {
-  background: var(--accent2);
-  color: #0b1220;
-  font-weight: 600;
-  padding: 9px 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-button:hover {
-  filter: brightness(1.08);
-}
-
-/* inputs */
-input[type="text"],
-input[type="number"] {
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 7px 10px;
-  font: inherit;
-  min-width: 120px;
-}
-input[type="text"]:focus,
-input[type="number"]:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-/* field row: label | control | value/hint */
-.field {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 10px 0;
-}
-.field > label:first-child {
-  width: 118px;
-  flex: none;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.field input[type="range"] {
-  flex: 1;
-  height: 4px;
-}
-.field output {
-  width: 46px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
-  font-size: 13px;
-}
-.field input[type="text"] {
-  flex: 1;
-}
-
-/* switch */
-.switch {
-  position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 22px;
-}
-.switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-.switch span {
-  position: absolute;
-  inset: 0;
-  background: var(--edge);
-  border-radius: 999px;
-  transition: 0.15s;
-}
-.switch span::before {
-  content: "";
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  left: 3px;
-  top: 3px;
-  background: #cfd4dc;
-  border-radius: 50%;
-  transition: 0.15s;
-}
-.switch input:checked + span {
-  background: var(--accent);
-}
-.switch input:checked + span::before {
-  transform: translateX(18px);
-  background: #0b1220;
-}
-
-/* segmented mode control */
-.seg {
-  display: flex;
-  gap: 6px;
-  background: var(--card);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  padding: 6px;
-  margin-bottom: 14px;
-}
-.seg-btn {
-  flex: 1;
-  background: transparent;
-  color: var(--muted);
-  border-radius: 8px;
-  padding: 12px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.seg-btn .ico {
-  font-size: 22px;
-}
-.seg-btn:hover {
-  color: var(--fg);
-  background: var(--card2);
-}
-.seg-btn.active {
-  background: var(--accent);
-  color: #0b1220;
-}
-
-/* device list */
-.devices {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.dev {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 13px;
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  cursor: pointer;
-  background: var(--bg);
-}
-.dev:hover {
-  border-color: var(--accent);
-}
-.dev.sel {
-  border-color: var(--accent);
-  background: #1b2436;
-}
-.dev .ico {
-  font-size: 20px;
-  color: var(--muted);
-}
-.dev.sel .ico {
-  color: var(--accent2);
-}
-.dev .model {
-  font-weight: 600;
-}
-.dev .meta {
-  color: var(--muted);
-  font-size: 12px;
-}
-.empty {
-  color: var(--muted);
-  padding: 8px 2px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.spin {
-  display: inline-block;
-  animation: sp 0.8s linear infinite;
-}
-@keyframes sp {
-  to {
-    transform: rotate(360deg);
+  input,
+  textarea,
+  [contenteditable] {
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 
-/* brightness field spacing */
-.brightness {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--edge);
+@layer components {
+  /* Every numeric readout lines up in a column, so values can be compared by
+     scanning rather than reading. */
+  .tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-/* theme swatches */
-.swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.swatch {
-  width: 46px;
-  text-align: center;
-  cursor: pointer;
-}
-.swatch .dot {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  box-shadow: 0 0 0 1px var(--edge) inset;
-}
-.swatch.sel .dot {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(110, 168, 254, 0.25);
-}
-.swatch .name {
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 4px;
-}
-.swatch.sel .name {
-  color: var(--fg);
-}
-.swatch .dot.custom {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--card2);
-  color: var(--muted);
-}
-.swatch .dot.custom .ico {
-  font-size: 18px;
+@keyframes glow-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
-/* mapping + chips + stops + bars */
-.maps {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.maprow,
-.barrow,
-.stoprow {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.maprow .barlabel {
-  width: 46px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.chips {
-  display: flex;
-  gap: 4px;
-  background: var(--bg);
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 3px;
-}
-.chip {
-  background: transparent;
-  color: var(--muted);
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-.barrow input[type="number"] {
-  min-width: 64px;
-}
-.chip.on {
-  background: var(--accent);
-  color: #0b1220;
-  font-weight: 600;
-}
-input[type="color"] {
-  width: 34px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  background: var(--bg);
-  cursor: pointer;
-}
-
-/* advanced disclosure */
-.adv-card > summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 13px;
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.adv-card > summary {
-  color: var(--fg);
-  font-weight: 600;
-}
-.adv-card > summary .ico {
-  color: var(--accent);
-}
-summary::-webkit-details-marker {
-  display: none;
-}
-
-/* sticky action bar */
-.actions {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  position: sticky;
-  bottom: 0;
-  padding: 14px 0 10px;
-  background: linear-gradient(transparent, var(--bg) 45%);
-}
-.status {
-  color: var(--muted);
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.status .ico {
-  color: var(--accent2);
-}
-
-/* ---- refinements ---- */
-
-/* device list: scrolls instead of growing without bound */
-.devices {
-  max-height: 216px;
-  overflow-y: auto;
-}
-
-/* themed dropdowns (appearance stripped + custom caret) */
-select {
-  appearance: none;
-  -webkit-appearance: none;
-  flex: 1;
-  min-width: 120px;
-  color: var(--fg);
-  background: var(--bg)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2398a0ac' stroke-width='1.5'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
-    no-repeat right 10px center;
-  background-size: 13px;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 7px 30px 7px 10px;
-  font: inherit;
-  cursor: pointer;
-}
-select:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-/* swatches: centered label, neutral selection border (not a colored ring) */
-.swatch {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.swatch .dot {
-  border: 2px solid var(--edge);
-  box-shadow: none;
-}
-.swatch.sel .dot {
-  border-color: var(--fg);
-  box-shadow: none;
-}
-.swatch .name {
-  text-align: center;
-}
-
-/* custom gradient preview */
-.gradient-preview {
-  height: 20px;
-  border-radius: 6px;
-  border: 1px solid var(--edge);
-  margin-bottom: 10px;
-}
-.stops {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.errbar {
-  background: #7f1d1d;
-  color: #fff;
-  border: 1px solid #b91c1c;
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin-bottom: 14px;
-  font-size: 13px;
-  white-space: pre-wrap;
-  word-break: break-word;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

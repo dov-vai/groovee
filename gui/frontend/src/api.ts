@@ -25,7 +25,6 @@ export const discover = App.Discover;
 export const audioSources = App.AudioSources;
 export const getBrightness = App.DeviceBrightness;
 export const setBrightness = App.SetBrightness;
-export const quit = App.Quit;
 
 // normalize fills in what an older or partial config file may be missing, so the
 // components can treat every field as present.

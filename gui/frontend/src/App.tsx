@@ -1,19 +1,26 @@
-import { useCallback, useEffect, useState } from "react";
-import { loadConfig, quit, saveConfig, type Device } from "./api";
-import type { AppConfig, LayoutConfig, Mode } from "./config";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SunIcon } from "@phosphor-icons/react";
+import { Alert, Card, Spinner } from "@heroui/react";
+import { loadConfig, saveConfig, type Device } from "./api";
+import type { AppConfig, DeviceConfig, LayoutConfig, Mode } from "./config";
 import { useBrightness } from "./hooks/useBrightness";
+import { useDiscovery } from "./hooks/useDiscovery";
 import { useZoom } from "./hooks/useZoom";
-import { ActionBar, type Status } from "./components/ActionBar";
-import { AdvancedCard } from "./components/AdvancedCard";
-import { AudioPanel } from "./components/AudioPanel";
-import { DeviceCard } from "./components/DeviceCard";
-import { ModeTabs } from "./components/ModeTabs";
+import { ConnectScreen } from "./components/ConnectScreen";
+import { DevicePicker } from "./components/DevicePicker";
+import { SaveButton } from "./components/SaveButton";
+import { SettingsModal } from "./components/SettingsModal";
+import { SliderRow } from "./components/ui";
+import { SyncCard } from "./components/SyncCard";
 import { TopBar } from "./components/TopBar";
-import { VideoPanel } from "./components/VideoPanel";
 
 // App owns the config being edited: panels get their branch of it plus a change
 // handler, and hand back a partial. Nothing is written to disk until Save, which
 // is the single commit point for the whole window (brightness included).
+//
+// Discovery lives here rather than in the picker because two screens show the
+// same results — the connect screen and the header popover — and the window
+// should only scan once when it opens.
 
 /** The config branches a panel can patch. */
 type Section = "device" | "video" | "audio" | "session";
@@ -21,10 +28,9 @@ type Section = "device" | "video" | "audio" | "session";
 export default function App() {
   const zoom = useZoom();
   const brightness = useBrightness();
+  const { devices, error: scanError, scanning, scan } = useDiscovery();
   const [cfg, setCfg] = useState<AppConfig | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState("");
-  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   useEffect(() => {
     loadConfig()
@@ -35,8 +41,8 @@ export default function App() {
   // Surface fatal errors at the top of the window instead of leaving a silently
   // dead UI (which is what an unhandled exception looks like otherwise).
   useEffect(() => {
-    const onError = (e: ErrorEvent) => setError(`Error: ${e.message}`);
-    const onRejection = (e: PromiseRejectionEvent) => setError(`Error: ${e.reason}`);
+    const onError = (e: ErrorEvent) => setError(e.message);
+    const onRejection = (e: PromiseRejectionEvent) => setError(String(e.reason));
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {
@@ -57,74 +63,126 @@ export default function App() {
       setCfg((c) => c && { ...c, device: { ip: d.IP, model: d.Model || c.device.model } }),
     [],
   );
-  const openAdvanced = useCallback(() => setAdvancedOpen(true), []);
 
-  const save = async (): Promise<boolean> => {
+  const rescan = useCallback(async () => {
+    const found = await scan();
+    // Auto-select when there's exactly one device and none is chosen yet, so the
+    // highlight always reflects real state (no "looks selected but isn't").
+    setCfg((c) =>
+      !c || c.device.ip || found.length !== 1
+        ? c
+        : { ...c, device: { ip: found[0].IP, model: found[0].Model || c.device.model } },
+    );
+  }, [scan]);
+
+  // Scan once, when the window opens; after that it's the Scan button's job.
+  const scanOnOpen = useRef(rescan);
+  useEffect(() => {
+    void scanOnOpen.current();
+  }, []);
+
+  // Show what the bars are actually set to, not what this window last sent.
+  // Every route to a new device lands here — auto-select, a pick, a typed
+  // address — so the read happens once, where the target settles.
+  const targetIp = cfg?.device.ip;
+  useEffect(() => {
+    if (targetIp) void brightness.syncFromDevice(targetIp);
+  }, [targetIp, brightness.syncFromDevice]);
+
+  const selectDevice = useCallback(
+    (ip: string) => {
+      const d = devices.find((x) => x.IP === ip);
+      if (d) setDevice(d);
+    },
+    [devices, setDevice],
+  );
+
+  const save = async () => {
     if (!cfg) return false;
-    if (cfg.mode !== "off" && !cfg.device.ip) {
-      setStatus({ text: "Pick a device first (or set an IP)." });
-      return false;
-    }
     try {
       await saveConfig(cfg);
       await brightness.send(cfg.device.ip); // one-off device command, applied with the config
-      setStatus({ text: "Saved", ok: true });
+      setError("");
       return true;
     } catch (e) {
-      setStatus({ text: `Error: ${e}` });
+      setError(`Saving failed: ${e}`);
       return false;
     }
   };
 
+  const discovery = { devices, error: scanError, scanning };
+  const deviceProps = cfg && {
+    device: cfg.device,
+    discovery,
+    onSelect: selectDevice,
+    onManualChange: (d: DeviceConfig) => patch("device", d),
+    onRescan: () => void rescan(),
+  };
+  // Everything below only means something once there's a light to send it to.
+  const connected = !!cfg?.device.ip;
+
   return (
-    <div className="wrap">
-      {error && <div className="errbar">{error}</div>}
-      <TopBar {...zoom} />
+    <div className="mx-auto max-w-2xl px-5 pt-5 pb-8">
+      {error && (
+        <Alert className="mb-4" status="danger">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>Something went wrong</Alert.Title>
+            <Alert.Description className="break-words whitespace-pre-wrap">
+              {error}
+            </Alert.Description>
+          </Alert.Content>
+        </Alert>
+      )}
 
-      {cfg && (
+      <TopBar
+        device={connected && deviceProps && <DevicePicker {...deviceProps} />}
+        actions={
+          cfg && (
+            <>
+              {connected && <SaveButton onSave={save} />}
+              <SettingsModal
+                layout={cfg.layout}
+                session={cfg.session}
+                onLayoutChange={(layout: LayoutConfig | undefined) =>
+                  setCfg((c) => c && { ...c, layout })
+                }
+                onSessionChange={(p) => patch("session", p)}
+                {...zoom}
+              />
+            </>
+          )
+        }
+      />
+
+      {!cfg ? (
+        !error && (
+          <div className="flex items-center gap-3 py-10 text-sm text-muted">
+            <Spinner size="sm" /> Loading your settings…
+          </div>
+        )
+      ) : !connected ? (
+        deviceProps && <ConnectScreen {...deviceProps} />
+      ) : (
         <>
-          <DeviceCard
-            device={cfg.device}
-            brightness={brightness}
-            onPick={setDevice}
-            onNoDevices={openAdvanced}
-          />
+          <Card className="mb-3.5 px-4 py-2.5">
+            <SliderRow
+              unit="%"
+              icon={<SunIcon />}
+              label="Brightness"
+              max={100}
+              min={1}
+              step={1}
+              value={brightness.percent}
+              onChange={brightness.set}
+            />
+          </Card>
 
-          <AdvancedCard
-            open={advancedOpen}
-            onOpenChange={setAdvancedOpen}
-            device={cfg.device}
-            onDeviceChange={(p) => patch("device", p)}
-            session={cfg.session}
-            onSessionChange={(p) => patch("session", p)}
-            layout={cfg.layout}
-            onLayoutChange={(layout: LayoutConfig | undefined) =>
-              setCfg((c) => c && { ...c, layout })
-            }
-          />
-
-          <ModeTabs mode={cfg.mode} onChange={(mode: Mode) => setCfg((c) => c && { ...c, mode })} />
-
-          {cfg.mode === "off" && (
-            <section className="card">
-              <p className="muted center">
-                Syncing is off. Pick <b>Video</b> or <b>Audio</b> above.
-              </p>
-            </section>
-          )}
-          {cfg.mode === "video" && (
-            <VideoPanel video={cfg.video} onChange={(p) => patch("video", p)} />
-          )}
-          {cfg.mode === "audio" && (
-            <AudioPanel audio={cfg.audio} onChange={(p) => patch("audio", p)} />
-          )}
-
-          <ActionBar
-            status={status}
-            onSave={() => void save()}
-            onSaveAndClose={() => void save().then((ok) => {
-              if (ok) void quit();
-            })}
+          <SyncCard
+            cfg={cfg}
+            onAudioChange={(p) => patch("audio", p)}
+            onModeChange={(mode: Mode) => setCfg((c) => c && { ...c, mode })}
+            onVideoChange={(p) => patch("video", p)}
           />
         </>
       )}

@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 
-// Persistent UI zoom. WebKitGTK under KDE fractional scaling often reports
+// Persistent UI scale. WebKitGTK under KDE fractional scaling often reports
 // devicePixelRatio 1, so there's no reliable auto-scale — offer an explicit,
-// remembered zoom instead (buttons + Ctrl +/-/0).
+// remembered one instead: steppers in Settings, plus Ctrl +/-/0 for the people
+// who never open Settings.
+//
+// It scales the root font size rather than using CSS `zoom`. Everything here
+// sizes in rem (Tailwind's spacing scale, HeroUI's radii, this app's own
+// columns), so the result is the same — except that `zoom` quietly breaks every
+// popover and modal: they're positioned from getBoundingClientRect(), which
+// reports zoomed coordinates, but collision-tested against window.innerWidth,
+// which is not zoomed. Menus then open past the edge of the window.
 const KEY = "govee-zoom";
 const STEP = 0.1;
 
@@ -10,8 +18,8 @@ const clamp = (z: number) => Math.min(2.5, Math.max(0.6, Math.round(z * 20) / 20
 
 export interface Zoom {
   zoom: number;
-  zoomIn: () => void;
-  zoomOut: () => void;
+  /** Sets the scale directly, clamped to the same range the shortcuts use. */
+  setZoom: (zoom: number) => void;
 }
 
 export function useZoom(): Zoom {
@@ -20,7 +28,7 @@ export function useZoom(): Zoom {
   const adjust = useCallback((delta: number) => setZoom((z) => clamp(z + delta)), []);
 
   useEffect(() => {
-    document.documentElement.style.setProperty("zoom", String(zoom));
+    document.documentElement.style.fontSize = `${zoom * 100}%`;
     localStorage.setItem(KEY, String(zoom));
   }, [zoom]);
 
@@ -37,5 +45,5 @@ export function useZoom(): Zoom {
     return () => window.removeEventListener("keydown", onKey);
   }, [adjust]);
 
-  return { zoom, zoomIn: () => adjust(STEP), zoomOut: () => adjust(-STEP) };
+  return { zoom, setZoom: useCallback((z: number) => setZoom(clamp(z)), []) };
 }

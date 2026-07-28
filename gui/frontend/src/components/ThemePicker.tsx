@@ -1,22 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { DiscIcon, DropIcon } from "@phosphor-icons/react";
+import { ColorArea, ColorPicker, ColorSlider, ColorSwatch, Label } from "@heroui/react";
 import { DEFAULT_GRADIENT, type Theme } from "../config";
-import { AddButton, RemoveButton, SubHead, cx } from "./ui";
-
-// Theme presets, each with a CSS gradient for the swatch preview. "album" has no
-// fixed colours (it follows the cover art), so it shows an icon instead.
-const PRESETS: { key: string; name: string; css?: string; Icon?: typeof DiscIcon }[] = [
-  { key: "vu", name: "VU", css: "linear-gradient(160deg,#22c55e,#eab308,#ef4444)" },
-  { key: "fire", name: "Fire", css: "linear-gradient(160deg,#ef4444,#f97316,#fde047)" },
-  { key: "ocean", name: "Ocean", css: "linear-gradient(160deg,#22d3ee,#3b82f6,#1e3a8a)" },
-  { key: "rainbow", name: "Rainbow", css: "linear-gradient(160deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff)" },
-  { key: "nebula", name: "Nebula", css: "linear-gradient(160deg,#10b981,#22d3ee,#8b5cf6,#f472b6)" },
-  { key: "dusk", name: "Dusk", css: "linear-gradient(160deg,#7e2268,#ec4899,#f97316,#fde047)" },
-  { key: "vapor", name: "Vapor", css: "linear-gradient(160deg,#ec4899,#22d3ee,#a855f7,#f97316)" },
-  { key: "gem", name: "Gem", css: "linear-gradient(160deg,#059669,#2563eb,#9333ea,#e11d48)" },
-  { key: "white", name: "White", css: "linear-gradient(160deg,#ffffff,#ffffff)" },
-  { key: "album", name: "Album", Icon: DiscIcon },
-];
+import { PRESETS, gradientCss, normalizeHex } from "../themes";
+import { AddButton, Hint, RemoveButton, SectionHeading, cx } from "./ui";
 
 /** A theme with stops is a custom gradient; otherwise it's a named preset. */
 const isCustom = (theme: Theme) => !!theme.gradient?.length;
@@ -32,7 +19,9 @@ export function ThemePicker({
   const selected = custom ? "custom" : theme.preset || "vu";
   // Stops survive a trip through the presets: picking one drops the gradient
   // from the config, so the last edited set is remembered here to come back to.
-  const [lastStops, setLastStops] = useState(theme.gradient?.length ? theme.gradient : DEFAULT_GRADIENT);
+  const [lastStops, setLastStops] = useState(
+    theme.gradient?.length ? theme.gradient : DEFAULT_GRADIENT,
+  );
   const stops = theme.gradient?.length ? theme.gradient : lastStops;
 
   const setStops = (next: string[]) => {
@@ -42,48 +31,79 @@ export function ThemePicker({
 
   return (
     <>
-      <SubHead>Theme</SubHead>
-      <div className="swatches">
-        {PRESETS.map(({ key, name, css, Icon }) => (
+      <SectionHeading>Colours</SectionHeading>
+      <div className="flex flex-wrap gap-2.5">
+        {PRESETS.map(({ key, name, stops: presetStops }) => (
           <Swatch
             key={key}
+            css={presetStops ? gradientCss(presetStops, "160deg") : undefined}
+            icon={presetStops ? undefined : <DiscIcon size="1.2em" />}
             name={name}
-            css={css}
-            icon={Icon && <Icon />}
             selected={selected === key}
             onClick={() => onChange({ preset: key })}
           />
         ))}
         <Swatch
+          icon={<DropIcon size="1.2em" />}
           name="Custom"
-          icon={<DropIcon />}
           selected={custom}
           onClick={() => setStops(stops)}
         />
       </div>
+      {selected === "album" && <Hint>Follows the cover art of whatever is playing.</Hint>}
 
       {custom && (
         <>
-          <SubHead>Gradient</SubHead>
-          <div className="gradient-preview" style={{ background: preview(stops) }} />
-          <div className="stops">
+          <SectionHeading>Gradient</SectionHeading>
+          <div
+            className="h-5 rounded-md border border-border"
+            style={{ background: gradientCss(stops) }}
+          />
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
             {stops.map((hex, i) => (
-              <div className="stoprow" key={i}>
-                <input
-                  type="color"
+              <div className="flex items-center gap-0.5" key={i}>
+                <ColorPicker
                   value={normalizeHex(hex)}
-                  onChange={(e) => setStops(stops.map((s, j) => (j === i ? e.target.value : s)))}
-                />
+                  onChange={(c) =>
+                    setStops(stops.map((s, j) => (j === i ? c.toString("hex") : s)))
+                  }
+                >
+                  <ColorPicker.Trigger>
+                    <ColorSwatch className="rounded-md" size="lg" />
+                    <Label className="tabular text-xs text-muted">{normalizeHex(hex)}</Label>
+                  </ColorPicker.Trigger>
+                  <ColorPicker.Popover>
+                    <ColorArea
+                      aria-label={`Stop ${i + 1} colour`}
+                      className="max-w-full"
+                      colorSpace="hsb"
+                      xChannel="saturation"
+                      yChannel="brightness"
+                    >
+                      <ColorArea.Thumb />
+                    </ColorArea>
+                    <ColorSlider
+                      aria-label={`Stop ${i + 1} hue`}
+                      channel="hue"
+                      className="gap-1 px-1"
+                      colorSpace="hsb"
+                    >
+                      <ColorSlider.Track>
+                        <ColorSlider.Thumb />
+                      </ColorSlider.Track>
+                    </ColorSlider>
+                  </ColorPicker.Popover>
+                </ColorPicker>
                 {stops.length > 1 && (
                   <RemoveButton
                     label={`Remove stop ${i + 1}`}
-                    onClick={() => setStops(stops.filter((_, j) => j !== i))}
+                    onPress={() => setStops(stops.filter((_, j) => j !== i))}
                   />
                 )}
               </div>
             ))}
           </div>
-          <AddButton onClick={() => setStops([...stops, "#ffffff"])}>stop</AddButton>
+          <AddButton onPress={() => setStops([...stops, "#ffffff"])}>Add stop</AddButton>
         </>
       )}
     </>
@@ -104,17 +124,27 @@ function Swatch({
   onClick: () => void;
 }) {
   return (
-    <div className={cx("swatch", selected && "sel")} onClick={onClick}>
-      <div className={cx("dot", !!icon && "custom")} style={css ? { backgroundImage: css } : undefined}>
+    <button
+      aria-pressed={selected}
+      className="flex w-12 cursor-pointer flex-col items-center gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      type="button"
+      onClick={onClick}
+    >
+      {/* The selection ring stays neutral: these swatches are already every
+          colour there is, so an accent-coloured ring would vanish on half. */}
+      <span
+        className={cx(
+          "flex size-10 items-center justify-center rounded-full border-2 transition-colors",
+          selected ? "border-foreground" : "border-border",
+          !!icon && "bg-surface-secondary text-muted",
+        )}
+        style={css ? { backgroundImage: css } : undefined}
+      >
         {icon}
-      </div>
-      <div className="name">{name}</div>
-    </div>
+      </span>
+      <span className={cx("text-[0.6875rem]", selected ? "text-foreground" : "text-muted")}>
+        {name}
+      </span>
+    </button>
   );
 }
-
-// A single stop still needs two colours to be a gradient.
-const preview = (stops: string[]) =>
-  `linear-gradient(90deg, ${(stops.length === 1 ? [stops[0], stops[0]] : stops).join(",")})`;
-
-const normalizeHex = (hex: string) => (hex.startsWith("#") ? hex : `#${hex}`);
