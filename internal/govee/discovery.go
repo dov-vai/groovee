@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// settleFor is how long a scan keeps listening after the last reply before
+// deciding every device that was going to answer has.
+const settleFor = 700 * time.Millisecond
+
 // Discover scans the LAN for Govee devices with LAN Control enabled.
 //
 // It binds a UDP socket, broadcasts a scan probe out every usable interface,
@@ -55,7 +59,17 @@ func Discover(ctx context.Context) ([]Device, error) {
 		if err := ctx.Err(); err != nil {
 			break
 		}
-		conn.SetReadDeadline(deadline)
+		// Devices on the same LAN answer within milliseconds, and within
+		// milliseconds of each other. Waiting out the full deadline once replies
+		// have started just stalls the caller, so settle after a short lull
+		// instead; the deadline stays the ceiling for a silent network.
+		readBy := deadline
+		if len(found) > 0 {
+			if lull := time.Now().Add(settleFor); lull.Before(readBy) {
+				readBy = lull
+			}
+		}
+		conn.SetReadDeadline(readBy)
 		n, _, err := conn.ReadFromUDP(buf)
 		if err != nil {
 			if ne, ok := err.(net.Error); ok && ne.Timeout() {
