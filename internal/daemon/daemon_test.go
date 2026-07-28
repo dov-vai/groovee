@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dov-vai/govee-sync/internal/config"
+	"github.com/dov-vai/groovee/internal/config"
 )
 
 // waitMode polls the daemon until CurrentMode matches want or times out.

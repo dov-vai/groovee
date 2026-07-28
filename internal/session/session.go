@@ -247,7 +247,7 @@ func (i *inhibitor) take(conn *dbus.Conn) error {
 	var fd dbus.UnixFD
 	err := conn.Object(loginBus, loginPath).Call(
 		managerIface+".Inhibit", 0,
-		"sleep", "govee-sync", "Turning the lights off before sleep", "delay",
+		"sleep", "groovee", "Turning the lights off before sleep", "delay",
 	).Store(&fd)
 	if err != nil {
 		return err

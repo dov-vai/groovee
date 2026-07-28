@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=govee-sync
+Name=groovee
 GenericName=LED sync configuration
-Comment=Configure govee-sync LED syncing
-Exec=govee-sync-gui
+Comment=Configure groovee LED syncing
+Exec=groovee-gui
 Icon=preferences-desktop-display
 Terminal=false
 Categories=Utility;Settings;

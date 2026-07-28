@@ -6,16 +6,16 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/dov-vai/govee-sync/internal/audio"
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/ledsync"
+	"github.com/dov-vai/groovee/internal/audio"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/ledsync"
 )
 
 // runAudio drives the bass-bounce effect from system audio. It captures the
 // default sink's monitor and streams the effect to the bars until interrupted.
 func runAudio(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: govee-sync audio <ip> [model]")
+		return fmt.Errorf("usage: groovee audio <ip> [model]")
 	}
 	model := "H6046"
 	if len(args) >= 2 {

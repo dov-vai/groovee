@@ -1,4 +1,4 @@
-# govee-sync build tasks.
+# groovee build tasks.
 #
 # The GUI is a separate Wails module and Fedora ships webkit2gtk-4.1 (Wails
 # defaults to 4.0), so every wails command needs `-tags webkit2_41`. That tag
@@ -23,7 +23,7 @@ RELEASE_LDFLAGS := -s -w
 
 help:
 	@echo "Dev:"
-	@echo "  build       build the govee-sync binary (CLI + daemon)"
+	@echo "  build       build the groovee binary (CLI + daemon)"
 	@echo "  gui         build the native config window (wails)"
 	@echo "  gui-dev     run the GUI with live reload"
 	@echo "  daemon      build then run the tray daemon"
@@ -39,7 +39,7 @@ help:
 
 # --- dev builds ---
 build:
-	go build -o govee-sync ./cmd/govee-sync
+	go build -o groovee ./cmd/groovee
 
 gui:
 	cd gui && wails build -tags $(WAILS_TAGS)
@@ -50,13 +50,13 @@ gui-dev:
 all: build gui
 
 daemon: build
-	./govee-sync daemon
+	./groovee daemon
 
 # --- release builds ---
 release: release-cli release-gui
 
 release-cli:
-	go build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o govee-sync ./cmd/govee-sync
+	go build -trimpath -ldflags "$(RELEASE_LDFLAGS)" -o groovee ./cmd/groovee
 
 release-gui:
 	cd gui && wails build -clean -trimpath -tags $(WAILS_TAGS) -ldflags "$(RELEASE_LDFLAGS)"
@@ -70,31 +70,31 @@ release-gui:
 # session), so it's installed to the prefix's user-unit dir with an absolute
 # ExecStart, but left for each user to `enable`.
 install:
-	@test -x govee-sync && test -x gui/build/bin/govee-sync-gui || { \
+	@test -x groovee && test -x gui/build/bin/groovee-gui || { \
 		echo "error: binaries not built. Run 'make release' as your user first,"; \
 		echo "       then 'sudo make install' (don't build under sudo — wails"; \
 		echo "       is on your PATH, not root's)."; exit 1; }
-	install -Dm755 govee-sync $(BINDIR)/govee-sync
-	install -Dm755 gui/build/bin/govee-sync-gui $(BINDIR)/govee-sync-gui
-	install -Dm644 packaging/govee-sync-gui.desktop $(APPDIR)/govee-sync-gui.desktop
-	sed 's|ExecStart=govee-sync daemon|ExecStart=$(PREFIX)/bin/govee-sync daemon|' \
-		packaging/govee-sync.service | install -Dm644 /dev/stdin $(UNITDIR)/govee-sync.service
+	install -Dm755 groovee $(BINDIR)/groovee
+	install -Dm755 gui/build/bin/groovee-gui $(BINDIR)/groovee-gui
+	install -Dm644 packaging/groovee-gui.desktop $(APPDIR)/groovee-gui.desktop
+	sed 's|ExecStart=groovee daemon|ExecStart=$(PREFIX)/bin/groovee daemon|' \
+		packaging/groovee.service | install -Dm644 /dev/stdin $(UNITDIR)/groovee.service
 	@echo
 	@echo "installed under $(PREFIX). start the tray daemon for your user:"
-	@echo "  make enable       (or: systemctl --user enable --now govee-sync.service)"
+	@echo "  make enable       (or: systemctl --user enable --now groovee.service)"
 
 uninstall:
-	rm -f $(BINDIR)/govee-sync $(BINDIR)/govee-sync-gui
-	rm -f $(APPDIR)/govee-sync-gui.desktop $(UNITDIR)/govee-sync.service
+	rm -f $(BINDIR)/groovee $(BINDIR)/groovee-gui
+	rm -f $(APPDIR)/groovee-gui.desktop $(UNITDIR)/groovee.service
 	@echo "removed installed files (run 'make disable' first if it was enabled)"
 
 # --- per-user daemon lifecycle (no sudo) ---
 enable:
 	systemctl --user daemon-reload
-	systemctl --user enable --now govee-sync.service
+	systemctl --user enable --now groovee.service
 
 disable:
-	-systemctl --user disable --now govee-sync.service
+	-systemctl --user disable --now groovee.service
 
 # --- checks ---
 test:
@@ -104,5 +104,5 @@ vet:
 	go vet ./...
 
 clean:
-	rm -f govee-sync
+	rm -f groovee
 	rm -rf gui/build/bin gui/frontend/dist

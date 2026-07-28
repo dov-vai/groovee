@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/dov-vai/govee-sync/internal/mathx"
+	"github.com/dov-vai/groovee/internal/mathx"
 	"time"
 )
 

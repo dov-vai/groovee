@@ -1,4 +1,4 @@
-// Command govee-sync discovers and controls Govee LED devices over the LAN.
+// Command groovee discovers and controls Govee LED devices over the LAN.
 package main
 
 import (
@@ -9,7 +9,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/dov-vai/govee-sync/internal/govee"
+	"github.com/dov-vai/groovee/internal/govee"
 )
 
 func main() {
@@ -54,21 +54,21 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `govee-sync — discover and control Govee LAN devices
+	fmt.Fprint(os.Stderr, `groovee — discover and control Govee LAN devices
 
 Usage:
-  govee-sync discover                 Find devices on the LAN
-  govee-sync on <ip>                  Turn a device on
-  govee-sync off <ip>                 Turn a device off
-  govee-sync brightness <ip> <0-100>  Set brightness
-  govee-sync color <ip> <r> <g> <b>   Set RGB color (0-255 each)
-  govee-sync status <ip>              Query current state
-  govee-sync seglayout <ip> [count]   Show bold colors per segment to count zones
-  govee-sync screen <ip> [model]      Mirror monitor edges onto the bars (Wayland)
-  govee-sync audio <ip> [model]       Bass-bounce from system audio
-  govee-sync daemon                   Run the tray daemon (reacts to the config file)
+  groovee discover                 Find devices on the LAN
+  groovee on <ip>                  Turn a device on
+  groovee off <ip>                 Turn a device off
+  groovee brightness <ip> <0-100>  Set brightness
+  groovee color <ip> <r> <g> <b>   Set RGB color (0-255 each)
+  groovee status <ip>              Query current state
+  groovee seglayout <ip> [count]   Show bold colors per segment to count zones
+  groovee screen <ip> [model]      Mirror monitor edges onto the bars (Wayland)
+  groovee audio <ip> [model]       Bass-bounce from system audio
+  groovee daemon                   Run the tray daemon (reacts to the config file)
 
-The config window is the separate govee-sync-gui binary (see gui/README.md),
+The config window is the separate groovee-gui binary (see gui/README.md),
 launched from the daemon's tray.
 
 Tip: enable "LAN Control" for the device in the Govee Home app.
@@ -104,7 +104,7 @@ func controllerFor(ip string) (govee.Controller, error) {
 
 func runPower(on bool, args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: govee-sync %s <ip>", powerWord(on))
+		return fmt.Errorf("usage: groovee %s <ip>", powerWord(on))
 	}
 	c, err := controllerFor(args[0])
 	if err != nil {
@@ -116,7 +116,7 @@ func runPower(on bool, args []string) error {
 
 func runBrightness(args []string) error {
 	if len(args) < 2 {
-		return fmt.Errorf("usage: govee-sync brightness <ip> <0-100>")
+		return fmt.Errorf("usage: groovee brightness <ip> <0-100>")
 	}
 	pct, err := strconv.Atoi(args[1])
 	if err != nil {
@@ -132,7 +132,7 @@ func runBrightness(args []string) error {
 
 func runColor(args []string) error {
 	if len(args) < 4 {
-		return fmt.Errorf("usage: govee-sync color <ip> <r> <g> <b>")
+		return fmt.Errorf("usage: groovee color <ip> <r> <g> <b>")
 	}
 	rgb := [3]uint8{}
 	for i := range 3 {
@@ -152,7 +152,7 @@ func runColor(args []string) error {
 
 func runStatus(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: govee-sync status <ip>")
+		return fmt.Errorf("usage: groovee status <ip>")
 	}
 	c, err := controllerFor(args[0])
 	if err != nil {

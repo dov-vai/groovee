@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"fyne.io/systray"
-	"github.com/dov-vai/govee-sync/internal/daemon"
+	"github.com/dov-vai/groovee/internal/daemon"
 )
 
 // runDaemon starts the always-on sync daemon with a system-tray icon. The
@@ -68,7 +68,7 @@ func onTrayReady(d *daemon.Daemon) {
 	systray.AddSeparator()
 	addBrightnessMenu(d)
 	systray.AddSeparator()
-	mQuit := systray.AddMenuItem("Quit", "Exit govee-sync")
+	mQuit := systray.AddMenuItem("Quit", "Exit groovee")
 
 	// Reflect the running mode with a checkmark.
 	sync := func() {
@@ -211,12 +211,12 @@ func addBrightnessMenu(d *daemon.Daemon) {
 }
 
 // appName is how the app introduces itself to the desktop.
-const appName = "govee-sync"
+const appName = "groovee"
 
 // guiBinary is the native Wails config window launched by the tray.
 const guiBinary = appName + "-gui"
 
-// launchGUI spawns the config GUI (the govee-sync-gui binary) as a detached
+// launchGUI spawns the config GUI (the groovee-gui binary) as a detached
 // child process. It writes the config file and exits; the daemon reacts to the
 // change on its own. The binary is looked up on PATH, then beside this
 // executable.

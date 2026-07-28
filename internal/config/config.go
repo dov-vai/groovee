@@ -144,13 +144,13 @@ func Default() Config {
 	}
 }
 
-// Path returns the config file path ($XDG_CONFIG_HOME/govee-sync/config.json).
+// Path returns the config file path ($XDG_CONFIG_HOME/groovee/config.json).
 func Path() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "govee-sync", "config.json"), nil
+	return filepath.Join(dir, "groovee", "config.json"), nil
 }
 
 // Load reads the config at Path. A missing file is not an error: it returns the

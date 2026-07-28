@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dov-vai/govee-sync/internal/govee"
+	"github.com/dov-vai/groovee/internal/govee"
 )
 
 // runSegLayout shows a static frame with a distinct color per segment so you
@@ -14,7 +14,7 @@ import (
 // screen regions onto the bars later.
 func runSegLayout(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: govee-sync seglayout <ip> [count]")
+		return fmt.Errorf("usage: groovee seglayout <ip> [count]")
 	}
 	count := 20
 	if len(args) >= 2 {

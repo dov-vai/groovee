@@ -4,8 +4,8 @@
 package palette
 
 import (
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/mathx"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/mathx"
 )
 
 // Palette maps a position t in [0,1] to a color. For a VU-style effect t is the

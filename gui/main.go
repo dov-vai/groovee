@@ -11,13 +11,13 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// govee-sync-gui is the on-demand native configuration window. It is launched
+// groovee-gui is the on-demand native configuration window. It is launched
 // from the daemon's tray, edits the config file, and exits; the daemon reacts
 // to the change. The config file is the only contract between them.
 func main() {
 	app := NewApp()
 	err := wails.Run(&options.App{
-		Title:     "govee-sync",
+		Title:     "groovee",
 		Width:     780,
 		Height:    900,
 		MinWidth:  520,

@@ -3,8 +3,8 @@ package audio
 import (
 	"math"
 
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/palette"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/palette"
 )
 
 // bandPos maps lows/mids/highs to where each samples the theme gradient.

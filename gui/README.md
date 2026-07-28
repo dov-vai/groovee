@@ -1,13 +1,13 @@
-# govee-sync-gui (native config window)
+# groovee-gui (native config window)
 
 The on-demand configuration window, built with [Wails v2](https://wails.io). It's
 a **separate Go module** (its own `go.mod`) so the main module's `go build ./...`
-stays free of the webkit/cgo dependency. It edits `~/.config/govee-sync/config.json`;
+stays free of the webkit/cgo dependency. It edits `~/.config/groovee/config.json`;
 the daemon watches that file and applies changes live. The config file is the
 only contract, so this GUI is fully swappable.
 
 The daemon's tray launches this binary if it's on `PATH` (or sitting next to the
-daemon binary); otherwise it falls back to the built-in web GUI (`govee-sync gui`),
+daemon binary); otherwise it falls back to the built-in web GUI (`groovee gui`),
 so you always have a working config window even before building this.
 
 ## Prerequisites (Fedora)
@@ -35,20 +35,20 @@ wails doctor            # verifies toolchain + system deps
 ```bash
 cd gui
 wails build -tags webkit2_41
-# → produces gui/build/bin/govee-sync-gui
+# → produces gui/build/bin/groovee-gui
 ```
 
 Install it where the tray can find it (anywhere on `PATH`, or beside the
-`govee-sync` binary):
+`groovee` binary):
 
 ```bash
-install build/bin/govee-sync-gui ~/.local/bin/
+install build/bin/groovee-gui ~/.local/bin/
 ```
 
 Now the tray's **Configure…** opens the native window. You can also run it directly:
 
 ```bash
-govee-sync-gui
+groovee-gui
 ```
 
 ## Develop (live reload)

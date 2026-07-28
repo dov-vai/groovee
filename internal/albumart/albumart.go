@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/palette"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/palette"
 	"github.com/godbus/dbus/v5"
 )
 

@@ -1,1 +1,1 @@
-# govee-sync
+# groovee

@@ -1,8 +1,8 @@
 package audio
 
 import (
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/palette"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/palette"
 )
 
 // BassBounce is an audio effect (a ledsync.Source): each bar fills from the

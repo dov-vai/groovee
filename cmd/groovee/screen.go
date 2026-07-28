@@ -6,9 +6,9 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/ledsync"
-	"github.com/dov-vai/govee-sync/internal/screen"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/ledsync"
+	"github.com/dov-vai/groovee/internal/screen"
 )
 
 // runScreen mirrors the monitor edges onto the device's bars. It requests
@@ -16,7 +16,7 @@ import (
 // downscaled frames, and streams edge colors until interrupted (Ctrl-C).
 func runScreen(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: govee-sync screen <ip> [model]")
+		return fmt.Errorf("usage: groovee screen <ip> [model]")
 	}
 	model := "H6046"
 	if len(args) >= 2 {

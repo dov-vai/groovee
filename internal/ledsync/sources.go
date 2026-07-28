@@ -1,6 +1,6 @@
 package ledsync
 
-import "github.com/dov-vai/govee-sync/internal/govee"
+import "github.com/dov-vai/groovee/internal/govee"
 
 // RainbowFlow is a demo Source: a rainbow that flows along each bar and
 // animates over time. It renders per bar using the layout, so on a two-bar

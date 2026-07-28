@@ -1,9 +1,9 @@
-module github.com/dov-vai/govee-sync/gui
+module github.com/dov-vai/groovee/gui
 
 go 1.25.12
 
 require (
-	github.com/dov-vai/govee-sync v0.0.0
+	github.com/dov-vai/groovee v0.0.0
 	github.com/wailsapp/wails/v2 v2.13.0
 )
 
@@ -38,4 +38,4 @@ require (
 	golang.org/x/text v0.37.0 // indirect
 )
 
-replace github.com/dov-vai/govee-sync => ../
+replace github.com/dov-vai/groovee => ../

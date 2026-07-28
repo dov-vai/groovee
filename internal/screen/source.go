@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/dov-vai/govee-sync/internal/govee"
+	"github.com/dov-vai/groovee/internal/govee"
 )
 
 // BarEdge assigns one physical bar to a screen edge and orientation.

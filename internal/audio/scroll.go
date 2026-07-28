@@ -1,8 +1,8 @@
 package audio
 
 import (
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/palette"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/palette"
 )
 
 // Scroll is a port of WLED's Matripix. Every scroll tick it injects a new pixel

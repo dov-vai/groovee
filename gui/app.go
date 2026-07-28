@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/dov-vai/govee-sync/internal/audio"
-	"github.com/dov-vai/govee-sync/internal/config"
-	"github.com/dov-vai/govee-sync/internal/govee"
+	"github.com/dov-vai/groovee/internal/audio"
+	"github.com/dov-vai/groovee/internal/config"
+	"github.com/dov-vai/groovee/internal/govee"
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 

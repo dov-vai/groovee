@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 export function TopBar({ device, actions }: { device?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="mb-4 flex items-center justify-between gap-4">
-      <h1 className="text-lg font-semibold tracking-tight">govee-sync</h1>
+      <h1 className="text-lg font-semibold tracking-tight">groovee</h1>
       <div className="flex shrink-0 items-center gap-1.5">
         {device}
         {actions}

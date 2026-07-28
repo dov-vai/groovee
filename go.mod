@@ -1,4 +1,4 @@
-module github.com/dov-vai/govee-sync
+module github.com/dov-vai/groovee
 
 go 1.25.12
 

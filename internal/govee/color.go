@@ -3,7 +3,7 @@ package govee
 import (
 	"math"
 
-	"github.com/dov-vai/govee-sync/internal/mathx"
+	"github.com/dov-vai/groovee/internal/mathx"
 )
 
 // HSV maps a hue in [0,1) (saturation and value fixed at 1) to an RGB color.

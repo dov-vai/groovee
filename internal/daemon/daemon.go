@@ -20,12 +20,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dov-vai/govee-sync/internal/app"
-	"github.com/dov-vai/govee-sync/internal/config"
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/mathx"
-	"github.com/dov-vai/govee-sync/internal/screen"
-	"github.com/dov-vai/govee-sync/internal/session"
+	"github.com/dov-vai/groovee/internal/app"
+	"github.com/dov-vai/groovee/internal/config"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/mathx"
+	"github.com/dov-vai/groovee/internal/screen"
+	"github.com/dov-vai/groovee/internal/session"
 	"github.com/fsnotify/fsnotify"
 )
 

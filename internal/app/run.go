@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dov-vai/govee-sync/internal/albumart"
-	"github.com/dov-vai/govee-sync/internal/audio"
-	"github.com/dov-vai/govee-sync/internal/config"
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/ledsync"
-	"github.com/dov-vai/govee-sync/internal/palette"
-	"github.com/dov-vai/govee-sync/internal/screen"
+	"github.com/dov-vai/groovee/internal/albumart"
+	"github.com/dov-vai/groovee/internal/audio"
+	"github.com/dov-vai/groovee/internal/config"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/ledsync"
+	"github.com/dov-vai/groovee/internal/palette"
+	"github.com/dov-vai/groovee/internal/screen"
 )
 
 // Hooks lets the caller observe state the pipeline discovers at runtime. All

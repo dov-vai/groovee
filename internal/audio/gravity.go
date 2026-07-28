@@ -3,8 +3,8 @@ package audio
 import (
 	"math"
 
-	"github.com/dov-vai/govee-sync/internal/govee"
-	"github.com/dov-vai/govee-sync/internal/palette"
+	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/palette"
 )
 
 // Gravity is a faithful port of WLED's Gravimeter (by Andrew Tuline). Each bar

@@ -8,7 +8,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/dov-vai/govee-sync/internal/govee"
+	"github.com/dov-vai/groovee/internal/govee"
 )
 
 // Source produces animation frames for a device. Screen sync and audio sync
