@@ -14,6 +14,9 @@ DESTDIR ?=
 BINDIR  := $(DESTDIR)$(PREFIX)/bin
 APPDIR  := $(DESTDIR)$(PREFIX)/share/applications
 UNITDIR := $(DESTDIR)$(PREFIX)/lib/systemd/user
+# pixmaps rather than icons/hicolor/<N>x<N>: the artwork isn't one of the
+# standard square sizes, and every desktop still resolves Icon=groovee here.
+PIXDIR  := $(DESTDIR)$(PREFIX)/share/pixmaps
 
 # Release builds strip debug info (-s -w) and drop local paths (-trimpath).
 RELEASE_LDFLAGS := -s -w
@@ -77,6 +80,7 @@ install:
 	install -Dm755 groovee $(BINDIR)/groovee
 	install -Dm755 gui/build/bin/groovee-gui $(BINDIR)/groovee-gui
 	install -Dm644 packaging/groovee-gui.desktop $(APPDIR)/groovee-gui.desktop
+	install -Dm644 assets/icon.png $(PIXDIR)/groovee.png
 	sed 's|ExecStart=groovee daemon|ExecStart=$(PREFIX)/bin/groovee daemon|' \
 		packaging/groovee.service | install -Dm644 /dev/stdin $(UNITDIR)/groovee.service
 	@echo
@@ -86,6 +90,7 @@ install:
 uninstall:
 	rm -f $(BINDIR)/groovee $(BINDIR)/groovee-gui
 	rm -f $(APPDIR)/groovee-gui.desktop $(UNITDIR)/groovee.service
+	rm -f $(PIXDIR)/groovee.png
 	@echo "removed installed files (run 'make disable' first if it was enabled)"
 
 # --- per-user daemon lifecycle (no sudo) ---

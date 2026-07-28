@@ -1,3 +1,6 @@
+<p align="center">
+    <img src="assets/icon.png" alt="Weave logo" width="20%">
+</p>
 <h1 align="center">groovee</h1>
 
 <p align="center">Ambient lighting for Govee devices</p>

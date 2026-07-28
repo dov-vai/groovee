@@ -1,12 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"log"
 	"os"
 	"os/exec"
@@ -16,6 +12,7 @@ import (
 	"time"
 
 	"fyne.io/systray"
+	"github.com/dov-vai/groovee/assets"
 	"github.com/dov-vai/groovee/internal/daemon"
 )
 
@@ -54,7 +51,7 @@ func runDaemon(args []string) error {
 
 // onTrayReady builds the tray menu and wires each item to a daemon action.
 func onTrayReady(d *daemon.Daemon) {
-	systray.SetIcon(trayIcon())
+	systray.SetIcon(assets.TrayIcon)
 	systray.SetTitle("")
 	setTrayTooltip(0)
 	// Reading the level costs a UDP round trip, so don't make the menu wait.
@@ -235,40 +232,4 @@ func launchGUI() {
 		return
 	}
 	go cmd.Wait() // reap the child when it exits
-}
-
-// trayIcon renders the PNG icon at runtime so no asset file is needed: two
-// vertical light bars (what the H6046 is) on a transparent field, each a soft
-// vertical gradient.
-func trayIcon() []byte {
-	const size = 22
-	img := image.NewRGBA(image.Rect(0, 0, size, size))
-	drawBar(img, 5, 9, 3, 19, color.RGBA{0x22, 0xd3, 0xee, 0xff}, color.RGBA{0x3b, 0x82, 0xf6, 0xff})   // cyan→blue
-	drawBar(img, 13, 17, 3, 19, color.RGBA{0xf4, 0x72, 0xb6, 0xff}, color.RGBA{0xfb, 0x92, 0x3c, 0xff}) // pink→orange
-
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil
-	}
-	return buf.Bytes()
-}
-
-// drawBar fills a rounded vertical bar in [x0,x1)×[y0,y1) with a top→bottom
-// gradient from top to bot.
-func drawBar(img *image.RGBA, x0, x1, y0, y1 int, top, bot color.RGBA) {
-	for y := y0; y < y1; y++ {
-		t := float64(y-y0) / float64(y1-y0-1)
-		c := lerpRGBA(top, bot, t)
-		for x := x0; x < x1; x++ {
-			if (x == x0 || x == x1-1) && (y == y0 || y == y1-1) {
-				continue // skip the four corners for a slight rounding
-			}
-			img.SetRGBA(x, y, c)
-		}
-	}
-}
-
-func lerpRGBA(a, b color.RGBA, t float64) color.RGBA {
-	mix := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*t) }
-	return color.RGBA{R: mix(a.R, b.R), G: mix(a.G, b.G), B: mix(a.B, b.B), A: 0xff}
 }
