@@ -61,7 +61,13 @@ type Daemon struct {
 	cancel   context.CancelFunc // cancels the current runner
 	done     chan struct{}      // closed when the current runner exits
 	locked   bool               // screen is locked
-	sleeping bool               // machine is suspending
+	sleeping bool               // machine is suspending or shutting down
+
+	// lightsOn is what we believe the device's power state to be, tracked rather
+	// than queried because asking costs a round trip the device often won't
+	// answer. It starts false: the daemon switches the lights off when it exits
+	// and the device remembers that across a restart.
+	lightsOn bool
 }
 
 // New creates an idle daemon. Call Run to start it.
@@ -123,12 +129,12 @@ func (d *Daemon) Run(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			d.stop()
+			d.shutdown()
 			return nil
 
 		case event, ok := <-watcher.Events:
 			if !ok {
-				d.stop()
+				d.shutdown()
 				return nil
 			}
 			if filepath.Clean(event.Name) != path {
@@ -145,7 +151,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 
 		case err, ok := <-watcher.Errors:
 			if !ok {
-				d.stop()
+				d.shutdown()
 				return nil
 			}
 			log.Printf("watch error: %v", err)
@@ -364,7 +370,7 @@ func (d *Daemon) applyConfig(cfg config.Config) {
 	d.mu.Unlock()
 
 	if shouldRun(cfg, d.locked, d.sleeping) {
-		d.start(cfg, false)
+		d.start(cfg)
 	}
 }
 
@@ -374,6 +380,7 @@ func (d *Daemon) applyConfig(cfg config.Config) {
 func (d *Daemon) handleSession(ev session.Event) {
 	defer ev.Done()
 
+	log.Printf("session %s", ev.Kind)
 	switch ev.Kind {
 	case session.Locked:
 		d.locked = true
@@ -383,9 +390,29 @@ func (d *Daemon) handleSession(ev session.Event) {
 		d.sleeping = true
 	case session.Resumed:
 		d.sleeping = false
+	case session.ShuttingDown:
+		// This is the last moment the device is reachable, so it's where the
+		// exit preference is honoured rather than in the SIGTERM path — by the
+		// time that arrives the network may already be going. Machines that
+		// never report it (no logind) still fall back to the exit path.
+		d.mu.Lock()
+		cfg, ok := d.applied, d.hasApplied
+		d.mu.Unlock()
+		if !ok || !powerOffOnExit(cfg) {
+			return // leave the lights alone; the pipeline dies with the process
+		}
+		d.sleeping = true
 	}
-	log.Printf("session %s", ev.Kind)
 	d.syncSession()
+}
+
+// powerOffOnExit reports whether the lights should be switched off when the
+// daemon goes away.
+//
+// Mode "off" never counts: nothing was taken over, so the lights are however the
+// user left them and it isn't ours to change.
+func powerOffOnExit(cfg config.Config) bool {
+	return drivesLights(cfg) && cfg.Session.OnExit != config.OnExitIgnore
 }
 
 // syncSession brings the pipeline in line with the session state, powering the
@@ -411,9 +438,10 @@ func (d *Daemon) syncSession() {
 		if err := setPower(cfg, false); err != nil {
 			log.Printf("powering the lights off: %v", err)
 		}
+		d.lightsOn = false
 		return
 	}
-	d.start(cfg, true) // we parked the lights, so switch them back on
+	d.start(cfg) // starting is what switches them back on
 }
 
 // shouldRun reports whether cfg's pipeline belongs running given the session
@@ -458,10 +486,20 @@ func setPower(cfg config.Config, on bool) error {
 	return c.SetPower(on)
 }
 
-// start launches the pipeline for cfg under a fresh cancellable context.
-// restorePower asks it to switch the lights back on first, for the case where
-// the session parked them.
-func (d *Daemon) start(cfg config.Config, restorePower bool) {
+// start launches the pipeline for cfg under a fresh cancellable context, which
+// also switches the lights on — see supervise.
+func (d *Daemon) start(cfg config.Config) {
+	// Only switch the lights on when we think they're off. A config save also
+	// comes through here, and there the device is already on and mid-stream: a
+	// power command would be pointless, and worse than pointless, since the
+	// device ignores the streaming handshake that follows one too closely (see
+	// the settle below) and sits on its static scene instead.
+	restorePower := drivesLights(cfg) && !d.lightsOn
+	if restorePower {
+		d.lightsOn = true // optimistic; supervise keeps trying until it lands
+	}
+	log.Printf("pipeline: starting mode %q (power on: %v)", cfg.Mode, restorePower)
+
 	rctx, cancel := context.WithCancel(d.baseCtx())
 	d.cancel = cancel
 	d.done = make(chan struct{})
@@ -472,6 +510,14 @@ func (d *Daemon) start(cfg config.Config, restorePower bool) {
 		d.supervise(rctx, cfg, restorePower)
 	}()
 }
+
+// drivesLights reports whether cfg's pipeline actually drives the device. Mode
+// "off" holds an idle runner and touches nothing.
+func drivesLights(cfg config.Config) bool { return cfg.Mode != "off" }
+
+// powerSettle is how long the device is given to finish switching on before the
+// streaming handshake is sent after it. Only paid when the lights were off.
+const powerSettle = 400 * time.Millisecond
 
 // supervise runs the pipeline, restarting it after a failure until ctx is
 // cancelled.
@@ -494,6 +540,17 @@ func (d *Daemon) supervise(ctx context.Context, cfg config.Config, restorePower 
 				log.Printf("powering the lights on: %v", err)
 			} else {
 				restorePower = false
+				// Let the device finish switching on before the streaming
+				// handshake reaches it. Sent back to back, the handshake is
+				// swallowed and the bars stay on their static scene while the
+				// pipeline streams at them, looking healthy from here. This is
+				// only ever paid when the lights were off to begin with, so it
+				// costs nothing on a config save.
+				select {
+				case <-time.After(powerSettle):
+				case <-ctx.Done():
+					return
+				}
 			}
 		}
 
@@ -564,14 +621,56 @@ func (d *Daemon) persistToken(token string) {
 	}
 }
 
+// shutdown tears the pipeline down for good, leaving the lights off unless the
+// config says otherwise. Runs on Run's goroutine.
+//
+// Stopping alone isn't enough: dropping out of streaming mode hands the device
+// back to whatever static scene it held before, so the bars light up in some
+// default the moment the daemon exits. That's the whole point of switching them
+// off here.
+//
+// This is the fallback for every way out that isn't a system shutdown — a tray
+// Quit, a logout, systemctl stop — and for machines whose logind never told us a
+// shutdown was coming. Where it did, the lights are already parked.
+func (d *Daemon) shutdown() {
+	d.stop()
+
+	d.mu.Lock()
+	cfg, ok := d.applied, d.hasApplied
+	d.mu.Unlock()
+	if !ok || !d.lightsOn || !powerOffOnExit(cfg) {
+		return
+	}
+	if err := setPower(cfg, false); err != nil {
+		log.Printf("powering the lights off on exit: %v", err)
+	}
+}
+
 // stop cancels the running pipeline and waits for its cleanup. Runs on Run's
 // goroutine.
 func (d *Daemon) stop() {
 	if d.cancel == nil {
 		return
 	}
+	started := time.Now()
 	d.cancel()
-	<-d.done
+
+	// Bounded, because this runs on Run's goroutine: a pipeline that refuses to
+	// unwind would otherwise take the whole daemon with it — config reloads, the
+	// tray (its menu actions wait on this loop), lock and shutdown handling, all
+	// of it — with nothing in the log to say why. Abandoning the goroutine risks
+	// a stale pipeline briefly talking to the device over its replacement, which
+	// is a far better failure than a daemon frozen until it's killed.
+	select {
+	case <-d.done:
+		log.Printf("pipeline: stopped in %s", time.Since(started).Round(time.Millisecond))
+	case <-time.After(stopTimeout):
+		log.Printf("pipeline: still unwinding after %s, carrying on without it", stopTimeout)
+	}
 	d.cancel = nil
 	d.done = nil
 }
+
+// stopTimeout is how long a cancelled pipeline gets to shut down before the
+// daemon stops waiting for it. A healthy one takes about a millisecond.
+const stopTimeout = 5 * time.Second

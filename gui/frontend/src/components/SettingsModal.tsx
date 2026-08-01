@@ -5,6 +5,7 @@ import {
   DEFAULT_LAYOUT,
   type BarConfig,
   type LayoutConfig,
+  type OnExit,
   type OnLock,
   type SessionConfig,
 } from "../config";
@@ -21,14 +22,20 @@ import {
 } from "./ui";
 
 // How the app behaves, as opposed to what the lights are doing: how big the
-// window draws itself, what it does to the lights when the desktop locks, and
-// how many segments it believes the bars have. All three get set once and then
-// forgotten, so they live behind a gear rather than taking room in the main
-// column. Manual device entry used to sit here too; it belongs with the picker.
+// window draws itself, what it does to the lights when the desktop locks or the
+// machine shuts down, and how many segments it believes the bars have. All of it
+// gets set once and then forgotten, so it lives behind a gear rather than taking
+// room in the main column. Manual device entry used to sit here too; it belongs
+// with the picker.
 
 const ON_LOCK = [
   { value: "off", label: "Turn off" },
   { value: "keepAudio", label: "Keep audio sync running" },
+  { value: "ignore", label: "Do nothing" },
+];
+
+const ON_EXIT = [
+  { value: "off", label: "Turn off" },
   { value: "ignore", label: "Do nothing" },
 ];
 
@@ -81,6 +88,15 @@ export function SettingsModal({
                 onChange={(onLock) => onSessionChange({ onLock: onLock as OnLock })}
               />
               <Hint>Restored on unlock. Sleep always turns them off.</Hint>
+
+              <SectionHeading>When you shut down</SectionHeading>
+              <SelectRow
+                label="Lights"
+                options={ON_EXIT}
+                value={session.onExit}
+                onChange={(onExit) => onSessionChange({ onExit: onExit as OnExit })}
+              />
+              <Hint>Also on logout and on Quit from the tray.</Hint>
 
               <SectionHeading>Light geometry</SectionHeading>
               <LayoutEditor layout={layout} onChange={onLayoutChange} />

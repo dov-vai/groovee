@@ -8,6 +8,36 @@ import (
 	"github.com/dov-vai/groovee/internal/config"
 )
 
+// TestPowerOffOnExit covers when leaving takes the lights with it. Exiting is
+// the one transition with no counterpart to restore the lights, so the cases it
+// must leave alone matter as much as the ones it acts on.
+func TestPowerOffOnExit(t *testing.T) {
+	cfg := func(mode, onExit string) config.Config {
+		c := config.Default()
+		c.Mode = mode
+		c.Session.OnExit = onExit
+		return c
+	}
+	tests := []struct {
+		name string
+		cfg  config.Config
+		want bool
+	}{
+		{"syncing, default preference", cfg("video", config.OnExitOff), true},
+		{"syncing, told to leave them", cfg("video", config.OnExitIgnore), false},
+		{"audio counts too", cfg("audio", config.OnExitOff), true},
+		{"not syncing, so not ours to touch", cfg("off", config.OnExitOff), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := powerOffOnExit(tt.cfg); got != tt.want {
+				t.Fatalf("powerOffOnExit(%q, %q) = %v, want %v",
+					tt.cfg.Mode, tt.cfg.Session.OnExit, got, tt.want)
+			}
+		})
+	}
+}
+
 // waitMode polls the daemon until CurrentMode matches want or times out.
 func waitMode(t *testing.T, d *Daemon, want string) {
 	t.Helper()

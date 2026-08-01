@@ -7,13 +7,16 @@ package audio
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // Meter exposes the bass level to level-driven effects (BassBounce, Gravity).
@@ -139,11 +142,24 @@ func Open(opts Options) (*Capturer, error) {
 	return c, nil
 }
 
+// pactlTimeout bounds the default-sink lookup. It's a local IPC call that
+// normally answers in single-digit milliseconds.
+const pactlTimeout = 2 * time.Second
+
 // defaultMonitorSource returns "<default-sink>.monitor", or "" to let parec
 // pick its default source.
 func defaultMonitorSource() string {
-	out, err := exec.Command("pactl", "get-default-sink").Output()
+	// Bounded, because a wedged pipewire-pulse leaves pactl hanging forever
+	// rather than failing. This runs on the pipeline's startup path, and the
+	// daemon blocks its whole event loop waiting for a pipeline to unwind — so
+	// an unbounded wait here freezes the tray, config reloads and shutdown along
+	// with it. Falling back to parec's own default beats hanging.
+	ctx, cancel := context.WithTimeout(context.Background(), pactlTimeout)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, "pactl", "get-default-sink").Output()
 	if err != nil {
+		log.Printf("audio: reading the default sink (%v); letting parec pick one", err)
 		return ""
 	}
 	sink := strings.TrimSpace(string(out))

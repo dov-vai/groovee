@@ -10,7 +10,7 @@
 import * as App from "../wailsjs/go/main/App";
 import { config } from "../wailsjs/go/models";
 import type { audio, govee } from "../wailsjs/go/models";
-import type { AppConfig, Edge, Mode, OnLock } from "./config";
+import type { AppConfig, Edge, Mode, OnExit, OnLock } from "./config";
 
 export type Device = govee.Device;
 export type AudioSource = audio.Source;
@@ -46,7 +46,10 @@ function normalize(c: config.Config): AppConfig {
       effect: c.audio.effect || "bassBounce",
       bassBounce: { ...c.audio.bassBounce, theme: { preset: th.preset, gradient: th.gradient } },
     },
-    session: { onLock: (c.session?.onLock as OnLock) || "off" },
+    session: {
+      onLock: (c.session?.onLock as OnLock) || "off",
+      onExit: (c.session?.onExit as OnExit) || "off",
+    },
     layout: c.layout && { segments: c.layout.segments, bars: c.layout.bars ?? [] },
   };
 }

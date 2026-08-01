@@ -174,6 +174,7 @@ export namespace config {
 	}
 	export class Session {
 	    onLock: string;
+	    onExit: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Session(source);
@@ -182,6 +183,7 @@ export namespace config {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.onLock = source["onLock"];
+	        this.onExit = source["onExit"];
 	    }
 	}
 	export class Video {

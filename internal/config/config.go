@@ -23,7 +23,7 @@ type Config struct {
 
 // Session controls what syncing does when the desktop session goes away.
 //
-// Only locking is a preference. Suspend is not: while the machine sleeps
+// Locking and exiting are preferences. Suspend is not: while the machine sleeps
 // nothing drives the lights, so they'd sit on a frozen frame until the device
 // drops out of streaming mode on its own — the daemon always powers them off
 // before sleep and picks back up on resume.
@@ -34,6 +34,13 @@ type Session struct {
 	//                 compositor tears the screen cast down at lock anyway
 	//   "ignore"    — carry on
 	OnLock string `json:"onLock"`
+
+	// OnExit is what to do when the daemon goes away — shutdown, logout, or Quit
+	// from the tray:
+	//   "off"    — power the lights off on the way out
+	//   "ignore" — leave them be, so they fall back to whatever static setting
+	//              the device held before streaming took over
+	OnExit string `json:"onExit"`
 }
 
 // Lock behaviors for Session.OnLock.
@@ -41,6 +48,12 @@ const (
 	OnLockOff       = "off"
 	OnLockKeepAudio = "keepAudio"
 	OnLockIgnore    = "ignore"
+)
+
+// Exit behaviors for Session.OnExit.
+const (
+	OnExitOff    = "off"
+	OnExitIgnore = "ignore"
 )
 
 // Device identifies the target light.
@@ -140,7 +153,7 @@ func Default() Config {
 				Theme:        Theme{Preset: "vu"},
 			},
 		},
-		Session: Session{OnLock: OnLockOff},
+		Session: Session{OnLock: OnLockOff, OnExit: OnExitOff},
 	}
 }
 
@@ -247,6 +260,11 @@ func (c Config) Validate() error {
 	case OnLockOff, OnLockKeepAudio, OnLockIgnore:
 	default:
 		return fmt.Errorf("unknown session.onLock %q", c.Session.OnLock)
+	}
+	switch c.Session.OnExit {
+	case OnExitOff, OnExitIgnore:
+	default:
+		return fmt.Errorf("unknown session.onExit %q", c.Session.OnExit)
 	}
 	if c.Layout != nil {
 		if c.Layout.Segments <= 0 {

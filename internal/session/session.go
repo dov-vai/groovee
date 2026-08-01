@@ -13,6 +13,12 @@
 // box once the network goes down with it. So the watcher holds a "delay"
 // inhibitor lock: logind waits (up to InhibitDelayMaxSec, 5s by default) for the
 // lock to be released, which the daemon does by calling Done on the event.
+//
+// Shutdown is the same story and the same lock. The daemon does get a SIGTERM
+// when the session is torn down, but that arrives once systemd is already
+// stopping units — by then the network may be on its way out, so the packet that
+// switches the lights off can lose the race. PrepareForShutdown fires before any
+// of that, while everything still works.
 package session
 
 import (
@@ -29,10 +35,11 @@ import (
 type Kind int
 
 const (
-	Locked   Kind = iota // screen locked
-	Unlocked             // screen unlocked
-	Sleeping             // about to suspend; the machine waits for Event.Done
-	Resumed              // woke from suspend
+	Locked       Kind = iota // screen locked
+	Unlocked                 // screen unlocked
+	Sleeping                 // about to suspend; the machine waits for Event.Done
+	Resumed                  // woke from suspend
+	ShuttingDown             // powering off or rebooting; the machine waits for Event.Done
 )
 
 func (k Kind) String() string {
@@ -45,6 +52,8 @@ func (k Kind) String() string {
 		return "sleeping"
 	case Resumed:
 		return "resumed"
+	case ShuttingDown:
+		return "shutting down"
 	}
 	return "unknown"
 }
@@ -85,6 +94,9 @@ const (
 	loginBus     = "org.freedesktop.login1"
 	loginPath    = "/org/freedesktop/login1"
 	managerIface = "org.freedesktop.login1.Manager"
+
+	sleepSignal    = managerIface + ".PrepareForSleep"
+	shutdownSignal = managerIface + ".PrepareForShutdown"
 )
 
 // Watcher delivers session transitions on C until its context is cancelled.
@@ -109,9 +121,9 @@ func Watch(ctx context.Context) (*Watcher, error) {
 	}
 
 	if conn, err := dbus.ConnectSystemBus(); err != nil {
-		log.Printf("session: no sleep notifications (system bus: %v)", err)
-	} else if err := watchSleep(ctx, conn, out); err != nil {
-		log.Printf("session: no sleep notifications (%v)", err)
+		log.Printf("session: no sleep/shutdown notifications (system bus: %v)", err)
+	} else if err := watchPower(ctx, conn, out); err != nil {
+		log.Printf("session: no sleep/shutdown notifications (%v)", err)
 		conn.Close()
 	} else {
 		started++
@@ -168,14 +180,17 @@ func watchLock(ctx context.Context, conn *dbus.Conn, out chan<- Event) error {
 	return nil
 }
 
-// watchSleep forwards logind's PrepareForSleep, holding a delay inhibitor across
-// each suspend so the daemon has time to power the lights off first.
-func watchSleep(ctx context.Context, conn *dbus.Conn, out chan<- Event) error {
-	if err := conn.AddMatchSignal(
-		dbus.WithMatchInterface(managerIface),
-		dbus.WithMatchMember("PrepareForSleep"),
-	); err != nil {
-		return fmt.Errorf("match PrepareForSleep: %w", err)
+// watchPower forwards logind's PrepareForSleep and PrepareForShutdown, holding a
+// delay inhibitor across each so the daemon has time to power the lights off
+// first.
+func watchPower(ctx context.Context, conn *dbus.Conn, out chan<- Event) error {
+	for _, member := range []string{"PrepareForSleep", "PrepareForShutdown"} {
+		if err := conn.AddMatchSignal(
+			dbus.WithMatchInterface(managerIface),
+			dbus.WithMatchMember(member),
+		); err != nil {
+			return fmt.Errorf("match %s: %w", member, err)
+		}
 	}
 
 	sigs := make(chan *dbus.Signal, 8)
@@ -185,8 +200,8 @@ func watchSleep(ctx context.Context, conn *dbus.Conn, out chan<- Event) error {
 	// here on resume, so it carries its own mutex.
 	lock := &inhibitor{fd: -1}
 	if err := lock.take(conn); err != nil {
-		// Not fatal: without the lock we still hear about sleep, we just may not
-		// finish the power-off before the network goes.
+		// Not fatal: without the lock we still hear about sleep and shutdown, we
+		// just may not finish the power-off before the network goes.
 		log.Printf("session: sleep inhibitor unavailable, power-off may not reach the device: %v", err)
 	}
 
@@ -201,7 +216,16 @@ func watchSleep(ctx context.Context, conn *dbus.Conn, out chan<- Event) error {
 				if !ok {
 					return
 				}
-				if sig.Name != managerIface+".PrepareForSleep" || len(sig.Body) != 1 {
+				var kind Kind
+				switch sig.Name {
+				case sleepSignal:
+					kind = Sleeping
+				case shutdownSignal:
+					kind = ShuttingDown
+				default:
+					continue
+				}
+				if len(sig.Body) != 1 {
 					continue
 				}
 				before, ok := sig.Body[0].(bool)
@@ -209,7 +233,9 @@ func watchSleep(ctx context.Context, conn *dbus.Conn, out chan<- Event) error {
 					continue
 				}
 				if !before {
-					// Back from suspend: re-arm the inhibitor for the next one.
+					// Back from suspend — or a shutdown that got cancelled, which
+					// logind reports the same way. Either way we're staying up, so
+					// re-arm the inhibitor for the next one.
 					if err := lock.take(conn); err != nil {
 						log.Printf("session: re-arming the sleep inhibitor: %v", err)
 					}
@@ -218,10 +244,10 @@ func watchSleep(ctx context.Context, conn *dbus.Conn, out chan<- Event) error {
 					}
 					continue
 				}
-				// Going to sleep. Releasing the inhibitor is what unblocks the
-				// suspend, so hand it to the consumer via Done.
+				// Going down. Releasing the inhibitor is what unblocks the
+				// suspend or shutdown, so hand it to the consumer via Done.
 				ev := Event{
-					Kind:    Sleeping,
+					Kind:    kind,
 					done:    make(chan struct{}),
 					release: lock.release,
 				}
@@ -234,9 +260,10 @@ func watchSleep(ctx context.Context, conn *dbus.Conn, out chan<- Event) error {
 	return nil
 }
 
-// inhibitor holds logind's delay lock on sleep. Closing the fd is what releases
-// the lock and lets the machine suspend, and that happens on the consumer's
-// goroutine while this one may be re-taking it after a resume — hence the mutex.
+// inhibitor holds logind's delay lock on sleep and shutdown. Closing the fd is
+// what releases the lock and lets the machine go down, and that happens on the
+// consumer's goroutine while this one may be re-taking it after a resume — hence
+// the mutex.
 type inhibitor struct {
 	mu sync.Mutex
 	fd int
@@ -247,7 +274,7 @@ func (i *inhibitor) take(conn *dbus.Conn) error {
 	var fd dbus.UnixFD
 	err := conn.Object(loginBus, loginPath).Call(
 		managerIface+".Inhibit", 0,
-		"sleep", "groovee", "Turning the lights off before sleep", "delay",
+		"sleep:shutdown", "groovee", "Turning the lights off first", "delay",
 	).Store(&fd)
 	if err != nil {
 		return err

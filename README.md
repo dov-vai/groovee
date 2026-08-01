@@ -17,6 +17,7 @@ Built for the **H6046 light bars** on a **KDE/Wayland** Linux desktop.
 - Tray icon to switch modes, scroll it to change brightness
 - Config window, launched from the tray
 - Lights off on screen lock and suspend, restored when you're back
+- Lights off when you shut down or log out
 - Per-bar geometry, so the two bars aren't treated as one smeared strip
 
 # Requirements

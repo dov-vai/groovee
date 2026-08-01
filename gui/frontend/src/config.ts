@@ -8,6 +8,7 @@
 export type Mode = "off" | "video" | "audio";
 export type Edge = "left" | "right";
 export type OnLock = "off" | "keepAudio" | "ignore";
+export type OnExit = "off" | "ignore";
 
 export interface DeviceConfig {
   ip: string;
@@ -55,6 +56,7 @@ export interface AudioConfig {
 
 export interface SessionConfig {
   onLock: OnLock;
+  onExit: OnExit;
 }
 
 export interface BarConfig {
