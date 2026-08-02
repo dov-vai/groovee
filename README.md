@@ -1,3 +1,4 @@
+
 <p align="center">
     <img src="assets/icon.png" alt="Weave logo" width="20%">
 </p>
@@ -8,6 +9,11 @@
 Syncs your Govee lights to your screen or your music, over the LAN.
 
 Built for the **H6046 light bars** on a **KDE/Wayland** Linux desktop.
+
+<p align="center">
+    <img width="32%" alt="Video Sync GUI" src="https://github.com/user-attachments/assets/450a5094-f1c3-42a0-bbc9-96cc86784f6a" />
+    <img width="32%" alt="Audio Sync GUI" src="https://github.com/user-attachments/assets/f97349d4-9db1-4a07-b4c1-53c759a72721" />
+</p>
 
 # Features
 
