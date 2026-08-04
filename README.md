@@ -73,6 +73,10 @@ Contributions are always appreciated. Run `gofmt` before opening a pull request.
 
 Feel free to open an issue if you have a suggestion or a device support request.
 
+# Credits
+
+- [LumiSync](https://github.com/Minlor/LumiSync) - used as protocol reference. 🫶
+
 # LICENSE
 
 GNU Affero General Public License 3.0 or later.
