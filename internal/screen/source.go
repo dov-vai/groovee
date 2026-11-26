@@ -7,19 +7,9 @@ import (
 	"github.com/dov-vai/groovee/internal/govee"
 )
 
-// BarEdge assigns one physical bar to a screen edge and orientation.
-type BarEdge struct {
-	Right bool // sample the right screen edge instead of the left
-	Flip  bool // reverse segment order (top->bottom instead of bottom->top)
-}
-
-// EdgeSource turns the latest captured frame into per-segment colors: each bar
-// samples a vertical screen edge, split into as many zones as the bar has
-// segments. It implements ledsync.Source.
-//
-// By default (empty Mapping) the first bar is the LEFT screen edge, later bars
-// the RIGHT edge, with segment indices running bottom->top (screen Y inverted).
-// Mapping overrides that per bar to match a different physical placement.
+// EdgeSource turns the latest captured frame into per-segment colors: each
+// piece of the device samples the screen edge it's placed at (see Regions).
+// It implements ledsync.Source.
 type EdgeSource struct {
 	Cap *Capturer
 
@@ -39,22 +29,12 @@ type EdgeSource struct {
 	// GammaCorrect averages edge pixels in linear light instead of gamma space,
 	// so a bright region next to a dark one doesn't read too dim.
 	GammaCorrect bool
-	// Mapping optionally assigns each bar (by index) to a screen edge and
-	// orientation. If nil or shorter than the layout, unmapped bars fall back to
-	// the default (bar 0 = left, others = right, bottom->top).
-	Mapping []BarEdge
+	// Pieces says where each piece of the device sits. nil uses DefaultPieces:
+	// column 0 at the left edge, the rest at the right.
+	Pieces []PlacedPiece
 
 	prev       []govee.RGB
 	lastRender time.Time // for frame-rate-independent, time-based smoothing
-}
-
-// edgeFor returns the edge/orientation for bar index bi, honoring Mapping when
-// present and otherwise the default placement.
-func (s *EdgeSource) edgeFor(bi int) BarEdge {
-	if bi < len(s.Mapping) {
-		return s.Mapping[bi]
-	}
-	return BarEdge{Right: bi > 0}
 }
 
 func (s *EdgeSource) Render(dst []govee.RGB, layout govee.Layout) {
@@ -88,36 +68,22 @@ func (s *EdgeSource) Render(dst []govee.RGB, layout govee.Layout) {
 		sat = 1
 	}
 
-	edgeCols := max(1, int(edgeFrac*float64(frame.W)))
 	if s.prev == nil || len(s.prev) != len(dst) {
 		s.prev = make([]govee.RGB, len(dst))
 	}
 
-	for bi := range layout.Cols() {
-		col := layout.Column(bi)
-		n := len(col)
-		edge := s.edgeFor(bi)
-		// Left or right edge columns.
-		x0, x1 := 0, edgeCols
-		if edge.Right {
-			x0, x1 = frame.W-edgeCols, frame.W
+	pieces := s.Pieces
+	if pieces == nil {
+		pieces = DefaultPieces(layout)
+	}
+	for idx, r := range Regions(frame.W, frame.H, edgeFrac, layout, pieces) {
+		if r == (Region{}) || idx >= len(dst) {
+			continue // segment in no piece
 		}
-		for z, idx := range col {
-			// Segment z sits at vertical fraction z/n from the bar's start.
-			// Default order is bottom->top; screen rows run top->down, so invert.
-			// Flip reverses this so the bar's start maps to the top instead.
-			pos := z
-			if edge.Flip {
-				pos = n - 1 - z
-			}
-			yTop := frame.H * (n - 1 - pos) / n
-			yBot := frame.H * (n - pos) / n
-			raw := averageRegion(frame, x0, x1, yTop, yBot, s.GammaCorrect)
-			raw = saturate(raw, sat)
-
-			s.prev[idx] = ema(s.prev[idx], raw, riseAlpha, fallAlpha)
-			dst[idx] = s.prev[idx]
-		}
+		raw := averageRegion(frame, r.X0, r.X1, r.Y0, r.Y1, s.GammaCorrect)
+		raw = saturate(raw, sat)
+		s.prev[idx] = ema(s.prev[idx], raw, riseAlpha, fallAlpha)
+		dst[idx] = s.prev[idx]
 	}
 }
 
