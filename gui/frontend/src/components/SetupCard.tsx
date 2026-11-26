@@ -85,17 +85,16 @@ export function SetupCard({
           className="col-start-2 row-start-2 h-[4.25rem] rounded-md border-2 border-border bg-linear-to-br from-accent/45 via-accent/15 to-surface-secondary"
         />
         {SLOTS.map(({ side, area }) => {
-          // An empty slot above or below the screen takes no room until a
-          // drag needs somewhere to drop.
-          const collapsed =
-            isHorizontal(side) && !dragging && !placements.some((p) => p.side === side);
+          // An empty slot above or below stays small but never changes size:
+          // growing it when a drag starts would shift the card under the cursor.
+          const empty = isHorizontal(side) && !placements.some((p) => p.side === side);
           return (
             <DropZone
               aria-label={`${side} of the screen`}
               className={({ isDropTarget }) =>
                 cx(
                   "flex items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
-                  collapsed ? "h-0" : "min-h-12",
+                  empty ? "h-8" : "min-h-12",
                   area,
                   dragging && "border-border",
                   isDropTarget && "border-accent bg-accent/10",
