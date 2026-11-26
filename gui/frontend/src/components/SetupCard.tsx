@@ -81,7 +81,8 @@ export function SetupCard({
       <div className="grid grid-cols-[minmax(4.5rem,auto)_8.125rem_minmax(4.5rem,auto)] justify-center gap-1.5">
         <div
           aria-hidden
-          className="col-start-2 row-start-2 h-[4.25rem] rounded-md border-2 border-border bg-gradient-to-br from-slate-800 via-indigo-900 to-violet-900"
+          // Drawn in the theme's own accent, so the screen changes with the theme.
+          className="col-start-2 row-start-2 h-[4.25rem] rounded-md border-2 border-border bg-linear-to-br from-accent/45 via-accent/15 to-surface-secondary"
         />
         {SLOTS.map(({ side, area }) => {
           // An empty slot above or below the screen takes no room until a
