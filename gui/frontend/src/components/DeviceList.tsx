@@ -1,4 +1,4 @@
-import { Radio, RadioGroup, Spinner } from "@heroui/react";
+import { Radio, RadioGroup, Spinner, Tooltip } from "@heroui/react";
 import type { Device } from "../api";
 import { DeviceIcon, useProduct } from "./DeviceIcon";
 
@@ -42,6 +42,11 @@ export function DeviceList({
     );
   }
 
+  // Two devices of the same model would otherwise look identical, so only
+  // those rows bring their address up out of the tooltip.
+  const perModel = new Map<string, number>();
+  for (const d of devices) perModel.set(d.Model, (perModel.get(d.Model) ?? 0) + 1);
+
   return (
     <RadioGroup
       aria-label="Discovered devices"
@@ -50,33 +55,47 @@ export function DeviceList({
       onChange={onSelect}
     >
       {devices.map((d) => (
-        <DeviceRow device={d} key={d.MAC || d.IP} />
+        <DeviceRow
+          device={d}
+          key={d.MAC || d.IP}
+          showAddress={(perModel.get(d.Model) ?? 0) > 1}
+        />
       ))}
     </RadioGroup>
   );
 }
 
-// A known model leads with its product name, with the model code moved down
-// beside the address; an unknown one keeps the model code as its title.
-function DeviceRow({ device: d }: { device: Device }) {
+// A row is the picture, the product name and the model code. The address and
+// MAC are plumbing, so they wait in a tooltip, unless another row shares this
+// model and the address is what tells them apart.
+function DeviceRow({ device: d, showAddress }: { device: Device; showAddress: boolean }) {
   const product = useProduct(d.Model);
+  const title = product?.name || d.Model || "Govee device";
+  const detail = [product ? d.Model : "", showAddress ? d.IP : ""].filter(Boolean).join(" · ");
+
   return (
-    <Radio value={d.IP}>
-      <Radio.Content className="flex w-full items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 transition-colors hover:border-accent/60 data-[selected=true]:border-accent">
-        <Radio.Control>
-          <Radio.Indicator />
-        </Radio.Control>
-        <DeviceIcon className="text-muted" model={d.Model} product={product} />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">
-            {product?.name || d.Model || "Govee device"}
-          </span>
-          <span className="tabular block truncate text-xs text-muted">
-            {product ? `${d.Model} · ` : ""}
-            {d.IP} · {d.MAC}
-          </span>
-        </span>
-      </Radio.Content>
-    </Radio>
+    <Tooltip closeDelay={0} delay={600}>
+      {/* Hover-only: the radio inside is what takes focus, so the trigger
+          mustn't add a second tab stop or wrap it in a button role. */}
+      <Tooltip.Trigger role="presentation" tabIndex={-1}>
+        <Radio value={d.IP}>
+          <Radio.Content className="flex w-full items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 transition-colors hover:border-accent/60 data-[selected=true]:border-accent">
+            <Radio.Control>
+              <Radio.Indicator />
+            </Radio.Control>
+            <DeviceIcon className="text-muted" model={d.Model} product={product} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">{title}</span>
+              {detail && <span className="tabular block truncate text-xs text-muted">{detail}</span>}
+            </span>
+          </Radio.Content>
+        </Radio>
+      </Tooltip.Trigger>
+      <Tooltip.Content showArrow>
+        <Tooltip.Arrow />
+        <span className="tabular block text-xs">{d.IP}</span>
+        <span className="tabular block text-xs text-muted">{d.MAC}</span>
+      </Tooltip.Content>
+    </Tooltip>
   );
 }
