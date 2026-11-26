@@ -5,6 +5,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,11 +17,20 @@ import (
 // Config is the whole configuration document.
 type Config struct {
 	Device  Device        `json:"device"`
-	Mode    string        `json:"mode"` // "off" | "video" | "audio"
+	Mode    string        `json:"mode"` // "off" | "video" | "audio" | "scene"
 	Video   Video         `json:"video"`
 	Audio   Audio         `json:"audio"`
 	Session Session       `json:"session"`
 	Layout  *LayoutConfig `json:"layout,omitempty"` // optional geometry override
+	Scene   *Scene        `json:"scene,omitempty"`  // the built-in scene "scene" mode plays
+}
+
+// Scene is one of the device's built-in scenes, kept whole (not just its name)
+// so it can be restored without asking Govee's servers again.
+type Scene struct {
+	Name  string `json:"name"`
+	Code  uint16 `json:"code"`
+	Param string `json:"param"` // the scene's animation data, base64; "" for code-only scenes
 }
 
 // Session controls what syncing does when the desktop session goes away.
@@ -251,9 +261,17 @@ func SaveTo(path string, cfg Config) error {
 // Validate reports whether the config can be built into a running pipeline.
 func (c Config) Validate() error {
 	switch c.Mode {
-	case "off", "video", "audio":
+	case "off", "video", "audio", "scene":
 	default:
 		return fmt.Errorf("unknown mode %q", c.Mode)
+	}
+	if c.Mode == "scene" && c.Scene == nil {
+		return fmt.Errorf("mode %q needs a scene", c.Mode)
+	}
+	if c.Scene != nil {
+		if _, err := base64.StdEncoding.DecodeString(c.Scene.Param); err != nil {
+			return fmt.Errorf("scene %q: param: %w", c.Scene.Name, err)
+		}
 	}
 	if c.Mode != "off" && c.Device.IP == "" {
 		return fmt.Errorf("mode %q needs a device IP", c.Mode)

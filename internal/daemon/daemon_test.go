@@ -99,3 +99,17 @@ func TestReactsToConfigFile(t *testing.T) {
 		t.Fatal("daemon did not shut down on cancel")
 	}
 }
+
+// A scene runs on the device itself, so "keep audio" on lock keeps it too.
+func TestShouldRunSceneOnLock(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "scene"
+	cfg.Session.OnLock = config.OnLockKeepAudio
+	if !shouldRun(cfg, true, false) {
+		t.Error("scene with keepAudio stopped on lock, want it kept")
+	}
+	cfg.Session.OnLock = config.OnLockOff
+	if shouldRun(cfg, true, false) {
+		t.Error("scene with onLock off kept running on lock, want it stopped")
+	}
+}

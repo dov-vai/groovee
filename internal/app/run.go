@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 
@@ -50,6 +51,8 @@ func Run(ctx context.Context, cfg config.Config, hooks Hooks) error {
 		return runVideo(ctx, cfg, c, pieces, hooks)
 	case "audio":
 		return runAudio(ctx, cfg, c)
+	case "scene":
+		return runScene(ctx, cfg, c)
 	default:
 		return fmt.Errorf("unknown mode %q", cfg.Mode)
 	}
@@ -136,6 +139,21 @@ func runAudio(ctx context.Context, cfg config.Config, c govee.SyncTarget) error 
 		return fmt.Errorf("unknown audio effect %q", a.Effect)
 	}
 	return stream(ctx, c, src, ledsync.Options{FPS: a.FPS, DeltaThreshold: 2})
+}
+
+// runScene starts the device's built-in scene once and then holds: the device
+// plays it on its own, so there's nothing to stream. Restarting (a config save,
+// an unlock, a resume) sends it again.
+func runScene(ctx context.Context, cfg config.Config, c *govee.LANController) error {
+	param, err := base64.StdEncoding.DecodeString(cfg.Scene.Param)
+	if err != nil {
+		return err
+	}
+	if err := c.SetScene(cfg.Scene.Code, param); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return nil
 }
 
 // stream runs ledsync until ctx is cancelled, treating cancellation as success.

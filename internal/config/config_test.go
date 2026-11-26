@@ -34,3 +34,20 @@ func TestLoadIgnoresOldMapping(t *testing.T) {
 		t.Errorf("LoadFrom with old mapping: %v", err)
 	}
 }
+
+func TestValidateSceneMode(t *testing.T) {
+	cfg := Default()
+	cfg.Mode = "scene"
+	cfg.Device.IP = "192.168.1.200"
+	if err := cfg.Validate(); err == nil {
+		t.Error("scene mode without a scene validated, want an error")
+	}
+	cfg.Scene = &Scene{Name: "Fire", Code: 2440, Param: "AQID"}
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("scene mode with a scene: %v", err)
+	}
+	cfg.Scene.Param = "not base64!"
+	if err := cfg.Validate(); err == nil {
+		t.Error("scene with broken param validated, want an error")
+	}
+}

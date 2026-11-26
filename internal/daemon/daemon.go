@@ -462,8 +462,9 @@ func shouldRun(cfg config.Config, locked, sleeping bool) bool {
 		return true
 	case config.OnLockKeepAudio:
 		// Video can't survive a lock either way: the compositor tears the screen
-		// cast down, so there'd be nothing left to mirror.
-		return cfg.Mode == "audio"
+		// cast down, so there'd be nothing left to mirror. A scene plays on the
+		// device itself, so it stays like audio does.
+		return cfg.Mode == "audio" || cfg.Mode == "scene"
 	default: // config.OnLockOff
 		return false
 	}

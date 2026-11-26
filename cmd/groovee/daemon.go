@@ -61,6 +61,7 @@ func onTrayReady(d *daemon.Daemon) {
 	systray.AddSeparator()
 	mVideo := systray.AddMenuItem("Video sync", "Mirror monitor edges onto the bars")
 	mAudio := systray.AddMenuItem("Audio sync", "React to system audio")
+	mScene := systray.AddMenuItem("Scene", "Play the scene last picked in the configuration window")
 	mOff := systray.AddMenuItem("Off", "Stop syncing")
 	systray.AddSeparator()
 	addBrightnessMenu(d)
@@ -69,20 +70,18 @@ func onTrayReady(d *daemon.Daemon) {
 
 	// Reflect the running mode with a checkmark.
 	sync := func() {
-		switch d.CurrentMode() {
-		case "video":
-			mVideo.Check()
-			mAudio.Uncheck()
-			mOff.Uncheck()
-		case "audio":
-			mVideo.Uncheck()
-			mAudio.Check()
-			mOff.Uncheck()
-		default:
-			mVideo.Uncheck()
-			mAudio.Uncheck()
-			mOff.Check()
+		mode := d.CurrentMode()
+		check := func(item *systray.MenuItem, on bool) {
+			if on {
+				item.Check()
+			} else {
+				item.Uncheck()
+			}
 		}
+		check(mVideo, mode == "video")
+		check(mAudio, mode == "audio")
+		check(mScene, mode == "scene")
+		check(mOff, mode != "video" && mode != "audio" && mode != "scene")
 	}
 	sync()
 
@@ -102,6 +101,8 @@ func onTrayReady(d *daemon.Daemon) {
 				setMode("video")
 			case <-mAudio.ClickedCh:
 				setMode("audio")
+			case <-mScene.ClickedCh:
+				setMode("scene") // fails, and says so in the log, if no scene was ever picked
 			case <-mOff.ClickedCh:
 				setMode("off")
 			case <-mQuit.ClickedCh:
