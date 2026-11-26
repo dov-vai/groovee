@@ -1,10 +1,10 @@
 import { ArrowsClockwiseIcon, CaretDownIcon } from "@phosphor-icons/react";
-import { Button, Popover, Separator, Spinner } from "@heroui/react";
+import { Button, Popover, Spinner } from "@heroui/react";
 import type { DeviceConfig } from "../config";
 import { DeviceIcon, useProduct } from "./DeviceIcon";
 import { DeviceList, type Discovery } from "./DeviceList";
 import { ManualAddress } from "./ManualAddress";
-import { SectionHeading } from "./ui";
+import { CollapsibleSection, SectionHeading } from "./ui";
 
 // Which lights this window is pointed at. It's identity, not a setting, so it
 // sits in the header as one line you can click — the same place an account or
@@ -60,9 +60,11 @@ export function DevicePicker({
             onSelect={onSelect}
           />
 
-          <Separator className="my-3" />
-          <SectionHeading>By address</SectionHeading>
-          <ManualAddress device={device} onApply={onManualChange} />
+          {/* The fallback for when a scan can't see the device, so it stays
+              folded, the same way the connect screen offers it. */}
+          <CollapsibleSection title="Enter an address instead">
+            <ManualAddress device={device} onApply={onManualChange} />
+          </CollapsibleSection>
         </Popover.Dialog>
       </Popover.Content>
     </Popover>
