@@ -20,6 +20,36 @@ const settleFor = 700 * time.Millisecond
 // de-duplicated by MAC. A device must be on the same network and have "LAN
 // Control" enabled in the Govee Home app to respond.
 func Discover(ctx context.Context) ([]Device, error) {
+	return scan(ctx, scanTargetAddrs())
+}
+
+// Identify asks the device at ip what it is, by sending the scan probe straight
+// to it instead of broadcasting. This is how a typed-in address gets its model
+// and MAC: the reply is the same one discovery collects. It fails when nothing
+// at that address answers, e.g. LAN Control is off or a firewall drops the
+// reply.
+func Identify(ctx context.Context, ip string) (Device, error) {
+	addr := net.ParseIP(ip).To4()
+	if addr == nil {
+		return Device{}, fmt.Errorf("invalid IPv4 address %q", ip)
+	}
+	found, err := scan(ctx, []net.IP{addr})
+	for _, d := range found {
+		// Port 4002 is shared, so another tool's scan can bring in replies
+		// from other devices; only this address's own answer counts.
+		if net.ParseIP(d.IP).Equal(addr) {
+			return d, nil
+		}
+	}
+	if err != nil {
+		return Device{}, err
+	}
+	return Device{}, fmt.Errorf("no Govee device answered at %s", ip)
+}
+
+// scan sends the scan probe to each target and collects the devices that
+// answer, until the context deadline or a short lull after the last reply.
+func scan(ctx context.Context, targets []net.IP) ([]Device, error) {
 	// SO_BROADCAST is required to send to broadcast addresses. Setting
 	// SO_REUSEADDR lets us share port 4002 with other Govee tools.
 	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
@@ -43,7 +73,7 @@ func Discover(ctx context.Context) ([]Device, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, target := range scanTargetAddrs() {
+	for _, target := range targets {
 		// Non-fatal: an interface may be down or filtered while others work.
 		conn.WriteToUDP(probe, &net.UDPAddr{IP: target, Port: ScanPort})
 	}
