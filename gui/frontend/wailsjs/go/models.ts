@@ -126,6 +126,22 @@ export namespace config {
 	    }
 	}
 	
+	export class Scene {
+	    name: string;
+	    code: number;
+	    param: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Scene(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.code = source["code"];
+	        this.param = source["param"];
+	    }
+	}
 	export class LayoutConfig {
 	    segments: number;
 	    bars: BarConfig[];
@@ -253,6 +269,7 @@ export namespace config {
 	    audio: Audio;
 	    session: Session;
 	    layout?: LayoutConfig;
+	    scene?: Scene;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -266,6 +283,7 @@ export namespace config {
 	        this.audio = this.convertValues(source["audio"], Audio);
 	        this.session = this.convertValues(source["session"], Session);
 	        this.layout = this.convertValues(source["layout"], LayoutConfig);
+	        this.scene = this.convertValues(source["scene"], Scene);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -286,6 +304,7 @@ export namespace config {
 		    return a;
 		}
 	}
+	
 	
 	
 	
@@ -352,6 +371,63 @@ export namespace main {
 	        this.name = source["name"];
 	        this.kind = source["kind"];
 	    }
+	}
+
+}
+
+export namespace scenes {
+	
+	export class Scene {
+	    name: string;
+	    code: number;
+	    param: string;
+	    icon: string;
+	    iconActive: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Scene(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.code = source["code"];
+	        this.param = source["param"];
+	        this.icon = source["icon"];
+	        this.iconActive = source["iconActive"];
+	    }
+	}
+	export class Category {
+	    name: string;
+	    scenes: Scene[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Category(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.scenes = this.convertValues(source["scenes"], Scene);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

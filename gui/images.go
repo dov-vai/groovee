@@ -56,23 +56,24 @@ func (a *App) DeviceImage(model string) string {
 	if !ok || p.Image == "" {
 		return ""
 	}
-	data, err := cachedImage(a.ctx, p.Image)
+	data, err := cachedImage(a.ctx, p.Image, "device-images")
 	if err != nil {
 		return ""
 	}
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
 }
 
-// cachedImage returns the image at url, from the cache when it's there and
-// downloading it into the cache when it isn't. The file is named after the
+// cachedImage returns the image at url, from the cache (in subdir of groovee's
+// cache directory) when it's there and downloading it into the cache when it
+// isn't. The file is named after the
 // URL's last path element, which carries Govee's content hash, so a replaced
 // picture gets a new file rather than a stale hit.
-func cachedImage(ctx context.Context, url string) ([]byte, error) {
+func cachedImage(ctx context.Context, url, subdir string) ([]byte, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return nil, err
 	}
-	file := filepath.Join(dir, "groovee", "device-images", path.Base(url))
+	file := filepath.Join(dir, "groovee", subdir, path.Base(url))
 
 	if data, err := os.ReadFile(file); err == nil && bytes.HasPrefix(data, pngMagic) {
 		return data, nil
