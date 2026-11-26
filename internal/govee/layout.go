@@ -112,6 +112,26 @@ func (l Layout) Column(col int) []int {
 	return l.columns[col]
 }
 
+// ReverseColumns returns a copy of the layout with each listed column's
+// segments in reverse order, top to bottom, as for a piece mounted upside down.
+// Empty cells stay at the top. The receiver is not modified.
+func (l Layout) ReverseColumns(cols ...int) Layout {
+	grid := make([][]int, len(l.grid))
+	for c := range l.grid {
+		grid[c] = append([]int(nil), l.columns[c]...)
+	}
+	for _, c := range cols {
+		if c < 0 || c >= len(grid) {
+			continue
+		}
+		col := grid[c]
+		for i, j := 0, len(col)-1; i < j; i, j = i+1, j-1 {
+			col[i], col[j] = col[j], col[i]
+		}
+	}
+	return newLayout(l.Segments, l.Wrap, grid)
+}
+
 // Layout returns the physical layout for this controller's device. An explicit
 // override set via WithLayout takes precedence over the model's catalog entry.
 func (c *LANController) Layout() Layout {

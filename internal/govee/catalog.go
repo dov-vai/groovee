@@ -34,10 +34,11 @@ type Product struct {
 	Image string `json:"image"`
 }
 
-// profile is a known model's presentation and segment geometry.
+// profile is a known model's presentation, segment geometry and pieces.
 type profile struct {
 	product Product
 	layout  Layout
+	pieces  []Piece
 }
 
 // Govee's picture of each model, on its image host. The file names carry a
@@ -61,6 +62,12 @@ var catalog = map[string]profile{
 	"H6046": {
 		product: Product{"TV Light Bars", KindLightBars, imageH6046},
 		layout:  RunsLayout(20, Run{Start: 0, Count: 10}, Run{Start: 10, Count: 10}),
+		// Each bar is its half of the two-bar picture: pixels 50-79 and 89-118
+		// of the 162 px wide image, padded by 3 px.
+		pieces: []Piece{
+			{Name: "Bar 1", Columns: []int{0}, CanLie: true, Side: SideLeft, Crop: [2]float64{47.0 / 162, 83.0 / 162}},
+			{Name: "Bar 2", Columns: []int{1}, CanLie: true, Side: SideRight, Crop: [2]float64{86.0 / 162, 122.0 / 162}},
+		},
 	},
 
 	// Table Lamp 2: 12 columns around a round body, 11 rows up, wired in a
@@ -69,19 +76,38 @@ var catalog = map[string]profile{
 	"H6022": {
 		product: Product{"Table Lamp 2", KindTableLamp, imageH6022},
 		layout:  SerpentineLayout(12, 11, true),
+		pieces:  []Piece{standing("Table Lamp 2", 12)},
 	},
 
-	"H612F": linear(12, Product{"3m RGBIC+W Strip Light", KindStrip, imageH612F}),
-	"H6159": linear(1, Product{"Strip Light", KindStrip, imageH6159}), // one color zone
-	"H619A": linear(20, Product{"RGBIC Pro Strip Lights", KindStrip, imageH619A}),
-	"H70B1": linear(20, Product{"Smart Curtain Lights", KindCurtain, imageH70B1}),
-	"H607C": linear(174, Product{"Floor Lamp 2", KindFloorLamp, imageH607C}),
-	"H6069": linear(20, Product{"Mini Panel Lights", KindPanels, imageH6069}), // 20-panel kit
+	"H612F": strip(12, Product{"3m RGBIC+W Strip Light", KindStrip, imageH612F}),
+	"H6159": strip(1, Product{"Strip Light", KindStrip, imageH6159}), // one color zone
+	"H619A": strip(20, Product{"RGBIC Pro Strip Lights", KindStrip, imageH619A}),
+	"H70B1": fixed(20, Product{"Smart Curtain Lights", KindCurtain, imageH70B1}, "Curtain Lights"),
+	"H607C": fixed(174, Product{"Floor Lamp 2", KindFloorLamp, imageH607C}, "Floor Lamp 2"),
+	"H6069": fixed(20, Product{"Mini Panel Lights", KindPanels, imageH6069}, "Mini Panels"), // 20-panel kit
 }
 
-// linear is a single run of n segments.
-func linear(n int, p Product) profile {
-	return profile{product: p, layout: SingleRun(n)}
+// strip is a single run of n segments that can lie flat, by default below the
+// screen.
+func strip(n int, p Product) profile {
+	return profile{product: p, layout: SingleRun(n), pieces: []Piece{
+		{Name: "Strip", Columns: []int{0}, CanLie: true, Side: SideBelow, Crop: wholePicture},
+	}}
+}
+
+// fixed is a single run of n segments that always stands.
+func fixed(n int, p Product, name string) profile {
+	return profile{product: p, layout: SingleRun(n), pieces: []Piece{standing(name, 1)}}
+}
+
+// standing is one piece of cols columns that can't lie flat, below the screen
+// by default, shown with the whole device picture.
+func standing(name string, cols int) Piece {
+	columns := make([]int, cols)
+	for c := range columns {
+		columns[c] = c
+	}
+	return Piece{Name: name, Columns: columns, Side: SideBelow, Crop: wholePicture}
 }
 
 func normalizeModel(model string) string {

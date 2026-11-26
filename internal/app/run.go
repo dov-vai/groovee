@@ -61,7 +61,7 @@ func Run(ctx context.Context, cfg config.Config, hooks Hooks) error {
 func newController(cfg config.Config) (*govee.LANController, error) {
 	opts := []govee.Option{govee.WithListenPort(0)}
 	if cfg.Layout != nil {
-		opts = append(opts, govee.WithLayout(toLayout(*cfg.Layout)))
+		opts = append(opts, govee.WithLayout(cfg.Layout.Layout()))
 	}
 	return govee.NewLANController(
 		govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
@@ -97,7 +97,6 @@ func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, hooks 
 		FadeOut:      v.FadeOut,
 		Saturation:   v.Saturation,
 		GammaCorrect: v.GammaCorrect,
-		Mapping:      toBarEdges(v.Mapping),
 	}
 	return stream(ctx, c, src, ledsync.Options{FPS: v.FPS, DeltaThreshold: 4})
 }
@@ -144,27 +143,6 @@ func stream(ctx context.Context, c govee.SyncTarget, src ledsync.Source, opts le
 		return err
 	}
 	return nil
-}
-
-// toLayout converts a config layout override to a govee.Layout.
-func toLayout(l config.LayoutConfig) govee.Layout {
-	runs := make([]govee.Run, len(l.Bars))
-	for i, b := range l.Bars {
-		runs[i] = govee.Run{Start: b.Start, Count: b.Count}
-	}
-	return govee.RunsLayout(l.Segments, runs...)
-}
-
-// toBarEdges converts config bar mappings to screen edge assignments.
-func toBarEdges(m []config.BarMapping) []screen.BarEdge {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make([]screen.BarEdge, len(m))
-	for i, b := range m {
-		out[i] = screen.BarEdge{Right: strings.EqualFold(b.Edge, "right"), Flip: b.Flip}
-	}
-	return out
 }
 
 // buildTheme resolves a theme config to a palette. A custom gradient wins over a

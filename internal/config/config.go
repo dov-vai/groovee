@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/dov-vai/groovee/internal/govee"
 )
 
 // Config is the whole configuration document.
@@ -56,21 +58,32 @@ const (
 	OnExitIgnore = "ignore"
 )
 
-// Device identifies the target light.
+// Device identifies the target light and where its pieces sit.
 type Device struct {
 	IP    string `json:"ip"`
-	Model string `json:"model"` // selects segment count + bar layout from the catalog
+	Model string `json:"model"` // selects segment count + layout from the catalog
+
+	// Placement says where each of the device's pieces sits around the screen,
+	// in piece order (govee.PiecesFor). Missing entries use the piece's default;
+	// extra ones are ignored.
+	Placement []Placement `json:"placement,omitempty"`
+}
+
+// Placement is where one piece of the device sits relative to the screen.
+type Placement struct {
+	Side     string `json:"side"`     // "left" | "above" | "below" | "right"
+	Lying    bool   `json:"lying"`    // lying flat; ignored for pieces that can't lie
+	Reversed bool   `json:"reversed"` // upside down when standing, left-right swapped when lying
 }
 
 // Video is the screen-mirroring mode: sample the monitor edges onto the bars.
 type Video struct {
-	FPS          int          `json:"fps"`          // capture + stream rate
-	EdgeFrac     float64      `json:"edgeFrac"`     // fraction of width sampled inward from each edge
-	Smoothing    float64      `json:"smoothing"`    // rise settling time in ms (higher = smoother); 0 = instant
-	FadeOut      float64      `json:"fadeOut"`      // fade-out settling time in ms (higher = longer afterglow); 0 = same as Smoothing
-	Saturation   float64      `json:"saturation"`   // >1 pops
-	GammaCorrect bool         `json:"gammaCorrect"` // average edge pixels in linear light
-	Mapping      []BarMapping `json:"mapping"`      // per-bar screen-edge assignment/orientation
+	FPS          int     `json:"fps"`          // capture + stream rate
+	EdgeFrac     float64 `json:"edgeFrac"`     // fraction of width sampled inward from each edge
+	Smoothing    float64 `json:"smoothing"`    // rise settling time in ms (higher = smoother); 0 = instant
+	FadeOut      float64 `json:"fadeOut"`      // fade-out settling time in ms (higher = longer afterglow); 0 = same as Smoothing
+	Saturation   float64 `json:"saturation"`   // >1 pops
+	GammaCorrect bool    `json:"gammaCorrect"` // average edge pixels in linear light
 
 	// RestoreToken remembers the monitor picked in the portal's screen-share
 	// dialog so restarting video sync doesn't re-prompt. It is daemon-owned:
@@ -87,12 +100,6 @@ type Audio struct {
 	Source     string     `json:"source"` // "" = default sink monitor, else a monitor name
 	Effect     string     `json:"effect"` // bassBounce | gravity | scroll | bandSplit
 	BassBounce BassBounce `json:"bassBounce"`
-}
-
-// BarMapping assigns a physical bar (by index) to a screen edge and direction.
-type BarMapping struct {
-	Edge string `json:"edge"` // "left" | "right"
-	Flip bool   `json:"flip"` // reverse segment order along the bar
 }
 
 // BassBounce tunes the bass-bounce audio effect.
@@ -117,6 +124,15 @@ type LayoutConfig struct {
 	Bars     []BarConfig `json:"bars"`
 }
 
+// Layout converts the override to a govee.Layout: each bar becomes a column.
+func (l LayoutConfig) Layout() govee.Layout {
+	runs := make([]govee.Run, len(l.Bars))
+	for i, b := range l.Bars {
+		runs[i] = govee.Run{Start: b.Start, Count: b.Count}
+	}
+	return govee.RunsLayout(l.Segments, runs...)
+}
+
 // BarConfig is one physical bar in a layout override.
 type BarConfig struct {
 	Start int `json:"start"`
@@ -135,10 +151,6 @@ func Default() Config {
 			FadeOut:      250, // ms fade-out; longer than the rise → gentle afterglow
 			Saturation:   1.2,
 			GammaCorrect: false,
-			Mapping: []BarMapping{
-				{Edge: "left", Flip: false},
-				{Edge: "right", Flip: false},
-			},
 		},
 		Audio: Audio{
 			FPS:    30,
@@ -254,6 +266,11 @@ func (c Config) Validate() error {
 		case "bassBounce", "gravity", "scroll", "bandSplit":
 		default:
 			return fmt.Errorf("unknown audio effect %q", c.Audio.Effect)
+		}
+	}
+	for i, p := range c.Device.Placement {
+		if !govee.Side(p.Side).Valid() {
+			return fmt.Errorf("device.placement[%d]: unknown side %q", i, p.Side)
 		}
 	}
 	switch c.Session.OnLock {
