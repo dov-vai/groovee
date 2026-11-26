@@ -1,6 +1,9 @@
 package govee
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Every catalog entry's bars must tile its segments exactly: in order, no gaps,
 // no overlap, and within what one frame can address.
@@ -31,5 +34,24 @@ func TestLayoutForKnownAndUnknown(t *testing.T) {
 	}
 	if l := LayoutFor("H0000", 0); l.Segments != DefaultSegmentCount {
 		t.Errorf("unknown model segments = %d, want %d", l.Segments, DefaultSegmentCount)
+	}
+}
+
+// Every catalog model must be presentable: a name, a kind and an image URL on
+// Govee's image host.
+func TestCatalogProducts(t *testing.T) {
+	for model, p := range Products() {
+		if p.Name == "" || p.Kind == "" {
+			t.Errorf("%s: product %+v is missing a name or kind", model, p)
+		}
+		if !strings.HasPrefix(p.Image, imageBase) || !strings.HasSuffix(p.Image, ".png") {
+			t.Errorf("%s: image %q is not a PNG on %s", model, p.Image, imageBase)
+		}
+	}
+	if p, ok := ProductFor(" h6046 "); !ok || p.Kind != KindLightBars {
+		t.Errorf("ProductFor(h6046) = %+v, %v", p, ok)
+	}
+	if _, ok := ProductFor("H0000"); ok {
+		t.Error("unknown model reported as known")
 	}
 }
