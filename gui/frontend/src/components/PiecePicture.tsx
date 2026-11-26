@@ -40,9 +40,12 @@ export function PiecePicture({
         className="relative overflow-hidden transition-transform duration-200"
         style={{ width, height: SIZE, transform: `rotate(${turn}deg)` }}
       >
+        {/* Not draggable itself: grabbing the picture must drag the piece,
+            not the image file (which is the whole device picture). */}
         <img
           alt=""
-          className="absolute top-0 max-w-none drop-shadow-[0_0_1px_rgb(255_255_255/0.55)]"
+          className="pointer-events-none absolute top-0 max-w-none drop-shadow-[0_0_1px_rgb(255_255_255/0.55)]"
+          draggable={false}
           src={src}
           style={{ width: SIZE, height: SIZE, left: -c0 * SIZE }}
         />
