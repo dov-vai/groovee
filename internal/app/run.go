@@ -38,7 +38,8 @@ func Run(ctx context.Context, cfg config.Config, hooks Hooks) error {
 		return nil
 	}
 
-	c, err := newController(cfg)
+	layout, pieces := Arrange(cfg)
+	c, err := newController(cfg, layout)
 	if err != nil {
 		return err
 	}
@@ -46,7 +47,7 @@ func Run(ctx context.Context, cfg config.Config, hooks Hooks) error {
 
 	switch cfg.Mode {
 	case "video":
-		return runVideo(ctx, cfg, c, hooks)
+		return runVideo(ctx, cfg, c, pieces, hooks)
 	case "audio":
 		return runAudio(ctx, cfg, c)
 	default:
@@ -58,18 +59,17 @@ func Run(ctx context.Context, cfg config.Config, hooks Hooks) error {
 // ephemeral local port instead of :4002 because syncing only sends frames (it
 // never reads status), so the daemon doesn't need to own :4002 — leaving it free
 // for the GUI to run discovery while a sync is active.
-func newController(cfg config.Config) (*govee.LANController, error) {
-	opts := []govee.Option{govee.WithListenPort(0)}
-	if cfg.Layout != nil {
-		opts = append(opts, govee.WithLayout(cfg.Layout.Layout()))
-	}
+//
+// It always drives the arranged layout (see Arrange), so reversed pieces reach
+// audio effects as well as video.
+func newController(cfg config.Config, layout govee.Layout) (*govee.LANController, error) {
 	return govee.NewLANController(
 		govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
-		opts...,
+		govee.WithListenPort(0), govee.WithLayout(layout),
 	)
 }
 
-func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, hooks Hooks) error {
+func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, pieces []screen.PlacedPiece, hooks Hooks) error {
 	v := cfg.Video
 
 	sess, err := screen.Open(v.RestoreToken)
@@ -97,6 +97,7 @@ func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, hooks 
 		FadeOut:      v.FadeOut,
 		Saturation:   v.Saturation,
 		GammaCorrect: v.GammaCorrect,
+		Pieces:       pieces,
 	}
 	return stream(ctx, c, src, ledsync.Options{FPS: v.FPS, DeltaThreshold: 4})
 }
