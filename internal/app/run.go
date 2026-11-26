@@ -148,11 +148,11 @@ func stream(ctx context.Context, c govee.SyncTarget, src ledsync.Source, opts le
 
 // toLayout converts a config layout override to a govee.Layout.
 func toLayout(l config.LayoutConfig) govee.Layout {
-	bars := make([]govee.Bar, len(l.Bars))
+	runs := make([]govee.Run, len(l.Bars))
 	for i, b := range l.Bars {
-		bars[i] = govee.Bar{Start: b.Start, Count: b.Count}
+		runs[i] = govee.Run{Start: b.Start, Count: b.Count}
 	}
-	return govee.Layout{Segments: l.Segments, Bars: bars}
+	return govee.RunsLayout(l.Segments, runs...)
 }
 
 // toBarEdges converts config bar mappings to screen edge assignments.

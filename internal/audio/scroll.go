@@ -72,11 +72,15 @@ func (s *Scroll) Render(dst []govee.RGB, layout govee.Layout) {
 		newPix := scale(theme.Color(centroid(s.Meter.Bands())), level)
 		for n := 0; n < steps; n++ {
 			copy(s.prev, s.frame)
-			for _, bar := range layout.Bars {
-				for i := bar.Count - 1; i > 0; i-- { // shift up
-					s.frame[bar.Start+i] = s.frame[bar.Start+i-1]
+			for c := range layout.Cols() {
+				col := layout.Column(c)
+				if len(col) == 0 {
+					continue
 				}
-				s.frame[bar.Start] = newPix // inject at the bottom
+				for i := len(col) - 1; i > 0; i-- { // shift up
+					s.frame[col[i]] = s.frame[col[i-1]]
+				}
+				s.frame[col[0]] = newPix // inject at the bottom
 			}
 		}
 	}

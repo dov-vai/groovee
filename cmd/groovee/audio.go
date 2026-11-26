@@ -36,8 +36,8 @@ func runAudio(args []string) error {
 	defer cap.Close()
 
 	layout := c.Layout()
-	fmt.Printf("Bass-bounce on a %s (%d segments, %d bars). Play something. Ctrl-C to stop.\n",
-		model, layout.Segments, len(layout.Bars))
+	fmt.Printf("Bass-bounce on a %s (%d segments, %d columns). Play something. Ctrl-C to stop.\n",
+		model, layout.Segments, layout.Cols())
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

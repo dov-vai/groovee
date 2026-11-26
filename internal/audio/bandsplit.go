@@ -29,11 +29,12 @@ func (bs *BandSplit) Render(dst []govee.RGB, layout govee.Layout) {
 		theme = palette.VU
 	}
 	bands := bs.Meter.Bands()
-	for _, bar := range layout.Bars {
-		for i := 0; i < bar.Count; i++ {
-			zone := min(i*3/bar.Count, 2) // 0=lows (bottom), 1=mids, 2=highs (top)
+	for c := range layout.Cols() {
+		col := layout.Column(c)
+		for i, seg := range col {
+			zone := min(i*3/len(col), 2) // 0=lows (bottom), 1=mids, 2=highs (top)
 			level := math.Pow(bands[zone], bandPunch)
-			dst[bar.Start+i] = scale(theme.Color(bandPos[zone]), level)
+			dst[seg] = scale(theme.Color(bandPos[zone]), level)
 		}
 	}
 }

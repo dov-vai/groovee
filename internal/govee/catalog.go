@@ -36,9 +36,8 @@ type Product struct {
 
 // profile is a known model's presentation and segment geometry.
 type profile struct {
-	product  Product
-	segments int
-	bars     []Bar
+	product Product
+	layout  Layout
 }
 
 // Govee's picture of each model, on its image host. The file names carry a
@@ -60,9 +59,8 @@ var catalog = map[string]profile{
 	// H6046 gaming light bar pair: 20 native DreamView segments, 10 per bar,
 	// each ordered bottom->top. Segments 0-9 = left bar, 10-19 = right bar.
 	"H6046": {
-		product:  Product{"TV Light Bars", KindLightBars, imageH6046},
-		segments: 20,
-		bars:     []Bar{{Start: 0, Count: 10}, {Start: 10, Count: 10}},
+		product: Product{"TV Light Bars", KindLightBars, imageH6046},
+		layout:  RunsLayout(20, Run{Start: 0, Count: 10}, Run{Start: 10, Count: 10}),
 	},
 
 	// Table Lamp 2: a 12-wide grid of 11 rows, numbered from the bottom row
@@ -81,7 +79,7 @@ var catalog = map[string]profile{
 
 // linear is a single run of n segments.
 func linear(n int, p Product) profile {
-	return profile{product: p, segments: n, bars: []Bar{{Start: 0, Count: n}}}
+	return profile{product: p, layout: SingleRun(n)}
 }
 
 func normalizeModel(model string) string {
@@ -108,19 +106,19 @@ func Products() map[string]Product {
 // DefaultSegmentCount if the model is unknown.
 func SegmentCountFor(model string) int {
 	if p, ok := catalog[normalizeModel(model)]; ok {
-		return p.segments
+		return p.layout.Segments
 	}
 	return DefaultSegmentCount
 }
 
 // LayoutFor returns the physical layout for a model. For unknown models it
-// returns a single bar spanning `segments` (a safe generic fallback).
+// returns a single column of `segments` (a safe generic fallback).
 func LayoutFor(model string, segments int) Layout {
 	if p, ok := catalog[normalizeModel(model)]; ok {
-		return Layout{Segments: p.segments, Bars: p.bars}
+		return p.layout
 	}
 	if segments <= 0 {
 		segments = DefaultSegmentCount
 	}
-	return Layout{Segments: segments, Bars: []Bar{{Start: 0, Count: segments}}}
+	return SingleRun(segments)
 }

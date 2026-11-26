@@ -24,17 +24,17 @@ func (b *BassBounce) Render(dst []govee.RGB, layout govee.Layout) {
 	}
 
 	level := b.Meter.Bass()
-	for _, bar := range layout.Bars {
-		fill := level * float64(bar.Count) // fractional number of lit segments
+	for c := range layout.Cols() {
+		col := layout.Column(c)
+		fill := level * float64(len(col)) // fractional number of lit segments
 		full := int(fill)
 		frac := fill - float64(full) // partial brightness of the boundary segment
 
-		for i := range bar.Count {
-			idx := bar.Start + i
-			// Position within the bar picks the theme color.
+		for i, idx := range col {
+			// Position within the column picks the theme color.
 			var t float64
-			if bar.Count > 1 {
-				t = float64(i) / float64(bar.Count-1)
+			if len(col) > 1 {
+				t = float64(i) / float64(len(col)-1)
 			}
 			color := theme.Color(t)
 

@@ -5,29 +5,41 @@ import (
 	"testing"
 )
 
-// Every catalog entry's bars must tile its segments exactly: in order, no gaps,
-// no overlap, and within what one frame can address.
-func TestCatalogBarsTileSegments(t *testing.T) {
+// Every catalog layout must place each segment of its frame in exactly one
+// cell, within what one frame can address.
+func TestCatalogLayoutsCoverSegments(t *testing.T) {
 	for model, p := range catalog {
-		if p.segments <= 0 || p.segments > MaxSegments {
-			t.Errorf("%s: %d segments, want 1-%d", model, p.segments, MaxSegments)
+		l := p.layout
+		if l.Segments <= 0 || l.Segments > MaxSegments {
+			t.Errorf("%s: %d segments, want 1-%d", model, l.Segments, MaxSegments)
 		}
-		next := 0
-		for i, b := range p.bars {
-			if b.Start != next || b.Count <= 0 {
-				t.Errorf("%s: bar %d = %+v, want start %d and count > 0", model, i, b, next)
+		seen := make(map[int]bool)
+		for c := range l.Cols() {
+			for r := range l.Rows() {
+				seg := l.At(c, r)
+				if seg == noSegment {
+					continue
+				}
+				if seg < 0 || seg >= l.Segments || seen[seg] {
+					t.Errorf("%s: cell (%d,%d) = segment %d, out of range or repeated", model, c, r, seg)
+				}
+				seen[seg] = true
 			}
-			next = b.Start + b.Count
 		}
-		if next != p.segments {
-			t.Errorf("%s: bars cover %d segments, want %d", model, next, p.segments)
+		if len(seen) != l.Segments {
+			t.Errorf("%s: grid places %d segments, want %d", model, len(seen), l.Segments)
 		}
 	}
 }
 
 func TestLayoutForKnownAndUnknown(t *testing.T) {
-	if l := LayoutFor(" h6022 ", 0); l.Segments != 132 || len(l.Bars) != 1 {
-		t.Errorf("H6022 layout = %+v, want one run of 132", l)
+	if l := LayoutFor(" h6022 ", 0); l.Segments != 132 {
+		t.Errorf("H6022 segments = %d, want 132", l.Segments)
+	}
+	bars := LayoutFor("H6046", 0)
+	if bars.Cols() != 2 || bars.Rows() != 10 || bars.At(1, 0) != 10 || bars.At(0, 9) != 9 {
+		t.Errorf("H6046 layout: %d cols x %d rows, (1,0)=%d (0,9)=%d; want 2x10, 10, 9",
+			bars.Cols(), bars.Rows(), bars.At(1, 0), bars.At(0, 9))
 	}
 	if n := SegmentCountFor("H6046"); n != 20 {
 		t.Errorf("H6046 segments = %d, want 20", n)
@@ -53,5 +65,18 @@ func TestCatalogProducts(t *testing.T) {
 	}
 	if _, ok := ProductFor("H0000"); ok {
 		t.Error("unknown model reported as known")
+	}
+}
+
+func TestRunsLayoutUnevenColumns(t *testing.T) {
+	l := RunsLayout(15, Run{Start: 0, Count: 10}, Run{Start: 10, Count: 5})
+	if l.Rows() != 10 || l.At(1, 4) != 14 || l.At(1, 5) != noSegment {
+		t.Errorf("rows %d, (1,4)=%d, (1,5)=%d; want 10, 14, empty", l.Rows(), l.At(1, 4), l.At(1, 5))
+	}
+	if col := l.Column(1); len(col) != 5 || col[0] != 10 {
+		t.Errorf("column 1 = %v, want 10..14", col)
+	}
+	if l.At(2, 0) != noSegment || l.Column(5) != nil {
+		t.Error("out-of-range cells should be empty")
 	}
 }

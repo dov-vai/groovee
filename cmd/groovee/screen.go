@@ -45,8 +45,8 @@ func runScreen(args []string) error {
 	defer cap.Close()
 
 	layout := c.Layout()
-	fmt.Printf("Mirroring monitor edges to a %s (%d segments, %d bars). Ctrl-C to stop.\n",
-		model, layout.Segments, len(layout.Bars))
+	fmt.Printf("Mirroring monitor edges to a %s (%d segments, %d columns). Ctrl-C to stop.\n",
+		model, layout.Segments, layout.Cols())
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

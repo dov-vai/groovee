@@ -64,8 +64,8 @@ func (g *Gravity) Render(dst []govee.RGB, layout govee.Layout) {
 		g.frame = make([]govee.RGB, len(dst))
 		g.clock, g.dropAcc, g.last = 0, 0, time.Time{}
 	}
-	if len(g.tops) != len(layout.Bars) {
-		g.tops = make([]int, len(layout.Bars))
+	if len(g.tops) != layout.Cols() {
+		g.tops = make([]int, layout.Cols())
 	}
 
 	// Elapsed time, expressed in virtual frames at the reference rate. The
@@ -101,30 +101,31 @@ func (g *Gravity) Render(dst []govee.RGB, layout govee.Layout) {
 	// The peak color slowly cycles through the palette over time.
 	peakColor := theme.Color(math.Mod(g.clock*0.02, 1))
 
-	for bi, bar := range layout.Bars {
-		fill := level * float64(bar.Count)
+	for c := range layout.Cols() {
+		col := layout.Column(c)
+		fill := level * float64(len(col))
 		tempsamp := int(fill)
-		if tempsamp > bar.Count-1 { // reserve the top segment for the floating peak
-			tempsamp = bar.Count - 1
+		if tempsamp > len(col)-1 { // reserve the top segment for the floating peak
+			tempsamp = len(col) - 1
 		}
 
 		// Perlin-shimmered, loudness-blended fill.
 		for i := 0; i < tempsamp; i++ {
 			coord := float64(i) * shimmerSpread * (0.5 + level)
 			t := valueNoise(coord+g.clock*shimmerDrift, coord+5000)
-			g.frame[bar.Start+i] = scale(theme.Color(t), blend)
+			g.frame[col[i]] = scale(theme.Color(t), blend)
 		}
 
 		// Peak: snap up to the fill top on a rise, else step down at the
 		// constant drop rate (WLED topLED / gravityCounter).
-		top := &g.tops[bi]
+		top := &g.tops[c]
 		if tempsamp >= *top {
 			*top = tempsamp
 		} else if *top > 0 {
 			*top = max(*top-drops, 0)
 		}
-		if *top > 0 && *top < bar.Count {
-			g.frame[bar.Start+*top] = peakColor
+		if *top > 0 && *top < len(col) {
+			g.frame[col[*top]] = peakColor
 		}
 	}
 

@@ -93,27 +93,28 @@ func (s *EdgeSource) Render(dst []govee.RGB, layout govee.Layout) {
 		s.prev = make([]govee.RGB, len(dst))
 	}
 
-	for bi, bar := range layout.Bars {
+	for bi := range layout.Cols() {
+		col := layout.Column(bi)
+		n := len(col)
 		edge := s.edgeFor(bi)
 		// Left or right edge columns.
 		x0, x1 := 0, edgeCols
 		if edge.Right {
 			x0, x1 = frame.W-edgeCols, frame.W
 		}
-		for z := range bar.Count {
-			// Segment z sits at vertical fraction z/Count from the bar's start.
+		for z, idx := range col {
+			// Segment z sits at vertical fraction z/n from the bar's start.
 			// Default order is bottom->top; screen rows run top->down, so invert.
 			// Flip reverses this so the bar's start maps to the top instead.
 			pos := z
 			if edge.Flip {
-				pos = bar.Count - 1 - z
+				pos = n - 1 - z
 			}
-			yTop := frame.H * (bar.Count - 1 - pos) / bar.Count
-			yBot := frame.H * (bar.Count - pos) / bar.Count
+			yTop := frame.H * (n - 1 - pos) / n
+			yBot := frame.H * (n - pos) / n
 			raw := averageRegion(frame, x0, x1, yTop, yBot, s.GammaCorrect)
 			raw = saturate(raw, sat)
 
-			idx := bar.Start + z
 			s.prev[idx] = ema(s.prev[idx], raw, riseAlpha, fallAlpha)
 			dst[idx] = s.prev[idx]
 		}

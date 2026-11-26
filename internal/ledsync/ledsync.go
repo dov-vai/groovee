@@ -128,11 +128,10 @@ func absDiff(a, b uint8) int {
 }
 
 // layoutOf returns the target's physical layout when it exposes one, or a
-// single-bar fallback covering its segment count.
+// single-column fallback covering its segment count.
 func layoutOf(target govee.SyncTarget) govee.Layout {
 	if l, ok := target.(interface{ Layout() govee.Layout }); ok {
 		return l.Layout()
 	}
-	n := target.SegmentCount()
-	return govee.Layout{Segments: n, Bars: []govee.Bar{{Start: 0, Count: n}}}
+	return govee.SingleRun(target.SegmentCount())
 }

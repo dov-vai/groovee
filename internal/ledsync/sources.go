@@ -21,10 +21,11 @@ func (r *RainbowFlow) Render(dst []govee.RGB, layout govee.Layout) {
 	}
 	r.phase += speed
 
-	for _, bar := range layout.Bars {
-		for i := range bar.Count {
-			pos := float64(i) / float64(bar.Count) // 0 at bottom, →1 at top
-			dst[bar.Start+i] = govee.HSV(pos + r.phase)
+	for c := range layout.Cols() {
+		col := layout.Column(c)
+		for i, seg := range col {
+			pos := float64(i) / float64(len(col)) // 0 at bottom, →1 at top
+			dst[seg] = govee.HSV(pos + r.phase)
 		}
 	}
 }
