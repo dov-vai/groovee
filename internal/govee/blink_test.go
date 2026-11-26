@@ -8,7 +8,7 @@ type recorder struct {
 	begins, ends int
 }
 
-func (r *recorder) SegmentCount() int { return 0 }
+func (r *recorder) SegmentCount() int  { return 0 }
 func (r *recorder) BeginStream() error { r.begins++; return nil }
 func (r *recorder) EndStream() error   { r.ends++; return nil }
 func (r *recorder) SetSegments(f []RGB) error {
