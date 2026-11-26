@@ -37,10 +37,12 @@ const isHorizontal = (side: Side) => side === "above" || side === "below";
 
 interface Drag {
   index: number;
-  x: number;
-  y: number;
   over: Side | undefined;
 }
+
+/** Centers the floating piece on the pointer. */
+const ghostAt = ({ x, y }: { x: number; y: number }) =>
+  `translate(${x}px, ${y}px) translate(-50%, -50%)`;
 
 /** The slot under a point, from the data-side attribute on the slots. */
 const sideAt = (x: number, y: number) =>
@@ -59,6 +61,11 @@ export function SetupCard({
   const product = useProduct(device.model);
   const [pieces, setPieces] = useState<PieceInfo[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // The floating piece is moved straight through the DOM: redrawing the card on
+  // every pointer move made dragging choppy. React only hears about the drag
+  // starting, the slot under the pointer changing, and the drop.
+  const ghost = useRef<HTMLDivElement>(null);
+  const pointer = useRef({ x: 0, y: 0 });
   // Set when a drag ends, so the release doesn't also open the piece's menu.
   const justDragged = useRef(false);
 
@@ -90,11 +97,18 @@ export function SetupCard({
     const x0 = e.clientX;
     const y0 = e.clientY;
     let dragging = false;
+    let over: Side | undefined;
 
     const move = (ev: PointerEvent) => {
       if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) < DRAG_THRESHOLD) return;
-      dragging = true;
-      setDrag({ index, x: ev.clientX, y: ev.clientY, over: sideAt(ev.clientX, ev.clientY) });
+      pointer.current = { x: ev.clientX, y: ev.clientY };
+      if (ghost.current) ghost.current.style.transform = ghostAt(pointer.current);
+      const side = sideAt(ev.clientX, ev.clientY);
+      if (!dragging || side !== over) {
+        dragging = true;
+        over = side;
+        setDrag({ index, over });
+      }
     };
     const end = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
@@ -177,8 +191,9 @@ export function SetupCard({
       {/* The piece follows the pointer while it's dragged. */}
       {drag && (
         <div
-          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 opacity-90"
-          style={{ left: drag.x, top: drag.y }}
+          className="pointer-events-none fixed top-0 left-0 z-50 opacity-90"
+          ref={ghost}
+          style={{ transform: ghostAt(pointer.current) }}
         >
           <PieceFace
             model={device.model}
