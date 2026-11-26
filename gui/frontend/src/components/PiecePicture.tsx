@@ -7,6 +7,18 @@ import { DeviceIcon, useDeviceImage } from "./DeviceIcon";
 // turned sideways when lying flat. Without a picture it falls back to the
 // device's kind icon.
 
+/** How far to rotate the picture, in degrees clockwise, so its base (where
+ *  segment 0 is) points where video samples segment 0: the bottom when
+ *  standing, the left when lying above or below the screen, and toward the
+ *  screen when lying at a side. Reversed points it the other way. */
+function turnFor({ side, lying, reversed }: Placement): number {
+  if (!lying) return reversed ? 180 : 0;
+  // Turning clockwise by 90 brings the base (the picture's bottom) to the left.
+  const towardLeft = side !== "left"; // lying left: the screen is to the right
+  const turn = towardLeft ? 90 : -90;
+  return reversed ? -turn : turn;
+}
+
 /** Height of a standing piece, in px. */
 const SIZE = 72;
 
@@ -30,7 +42,7 @@ export function PiecePicture({
   // The crop is a slice of the picture's width; scale the whole picture to
   // SIZE tall and slide it so only that slice shows.
   const width = Math.max(1, Math.round((c1 - c0) * SIZE));
-  const turn = placement.lying ? (placement.reversed ? 90 : -90) : placement.reversed ? 180 : 0;
+  const turn = turnFor(placement);
   // Lying flat swaps the box's sides, so the slot lays out the turned shape.
   const box = placement.lying ? { width: SIZE, height: width } : { width, height: SIZE };
 
