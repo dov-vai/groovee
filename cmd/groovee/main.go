@@ -34,6 +34,8 @@ func main() {
 		err = runProbe(os.Args[2:])
 	case "seglayout":
 		err = runSegLayout(os.Args[2:])
+	case "layouttest":
+		err = runLayoutTest(os.Args[2:])
 	case "screen":
 		err = runScreen(os.Args[2:])
 	case "audio":
@@ -68,6 +70,8 @@ Usage:
   groovee probe <ip>               Ask whether a device supports segment streaming
   groovee seglayout [-crisp] <ip> [count]
                                    Show bold colors per segment to count zones
+  groovee layouttest [-sweep] <ip> [model]
+                                   Paint the model's layout to check it on the device
   groovee screen <ip> [model]      Mirror monitor edges onto the bars (Wayland)
   groovee audio <ip> [model]       Bass-bounce from system audio
   groovee daemon                   Run the tray daemon (reacts to the config file)
