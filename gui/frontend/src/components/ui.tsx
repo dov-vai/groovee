@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { PlusIcon, XIcon } from "@phosphor-icons/react";
+import { InfoIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
   Button,
   Card,
@@ -12,6 +12,7 @@ import {
   Slider,
   Switch,
   TextField,
+  Tooltip,
 } from "@heroui/react";
 
 // The form rows. Every setting reads as `label — control — value`, on one line,
@@ -51,6 +52,25 @@ export function Panel({
       </Card.Header>
       <Card.Content className="p-0">{children}</Card.Content>
     </Card>
+  );
+}
+
+/** InfoTip is a small ⓘ that explains something on hover or focus, for
+ *  guidance you need once rather than every time you look. */
+export function InfoTip({ children, label = "More info" }: { children: ReactNode; label?: string }) {
+  return (
+    <Tooltip delay={300}>
+      <Tooltip.Trigger
+        aria-label={label}
+        className="grid place-items-center rounded-full text-muted transition-colors outline-none hover:text-foreground focus-visible:text-foreground"
+      >
+        <InfoIcon size="1.05em" />
+      </Tooltip.Trigger>
+      <Tooltip.Content showArrow className="max-w-60 text-xs leading-relaxed">
+        <Tooltip.Arrow />
+        {children}
+      </Tooltip.Content>
+    </Tooltip>
   );
 }
 

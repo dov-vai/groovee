@@ -14,7 +14,7 @@ import {
 import { useProduct } from "./DeviceIcon";
 import { PieceMenu } from "./PieceMenu";
 import { PiecePicture } from "./PiecePicture";
-import { Hint, SectionHeading, cx } from "./ui";
+import { InfoTip, SectionHeading, cx } from "./ui";
 
 // Where the lights are: a small drawing of the screen with each piece of the
 // device on the side it physically sits. Drag a piece to another side, or click
@@ -71,7 +71,13 @@ export function SetupCard({
 
   return (
     <Card className="mb-3.5 p-4">
-      <SectionHeading>Your setup</SectionHeading>
+      <SectionHeading
+        action={
+          <InfoTip>Drag a light to the side of the screen it sits on. Click it for its settings.</InfoTip>
+        }
+      >
+        Your setup
+      </SectionHeading>
       <div className="grid grid-cols-[minmax(4.5rem,auto)_8.125rem_minmax(4.5rem,auto)] justify-center gap-1.5">
         <div
           aria-hidden
@@ -124,7 +130,6 @@ export function SetupCard({
           </DropZone>
         ))}
       </div>
-      <Hint>Drag a light to the side of the screen it sits on. Click it for its settings.</Hint>
     </Card>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Spinner, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import type { PieceInfo, Placement, Side } from "../config";
-import { Hint, SwitchRow } from "./ui";
+import { InfoTip, SwitchRow } from "./ui";
 
 // What opens when you click a piece in the setup card: where it sits, which way
 // it's turned, and a way to find it on the real device.
@@ -64,16 +64,22 @@ export function PieceMenu({
             value={placement.lying ? "lying" : "standing"}
             onChange={(o) => onChange({ lying: o === "lying" })}
           />
-          <SwitchRow
-            checked={placement.reversed}
-            label={placement.lying ? "Reversed" : "Upside down"}
-            onChange={(reversed) => onChange({ reversed })}
-          />
-          <Hint>
-            {placement.lying
-              ? "Turn on if the left of the screen shows on the right of this bar."
-              : "Turn on if the top of the screen shows at the bottom of this bar."}
-          </Hint>
+          {/* The ⓘ sits beside the switch, not in its label, where a click on
+              it would flip the switch. */}
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SwitchRow
+                checked={placement.reversed}
+                label={placement.lying ? "Reversed" : "Upside down"}
+                onChange={(reversed) => onChange({ reversed })}
+              />
+            </div>
+            <InfoTip>
+              {placement.lying
+                ? "Turn on if the left of the screen shows on the right of this bar."
+                : "Turn on if the top of the screen shows at the bottom of this bar."}
+            </InfoTip>
+          </div>
         </>
       )}
 
