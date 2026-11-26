@@ -42,6 +42,26 @@ func SingleRun(n int) Layout {
 	return RunsLayout(n, Run{Start: 0, Count: n})
 }
 
+// SerpentineLayout lays out a zigzag-wired grid of cols x rows: segment 0 is
+// at the bottom right, the bottom row runs right to left, and each row above
+// runs the opposite way to the one below. That's OpenRGB's description of the
+// Table Lamp 2 (H6022); wrap marks a round device whose last column sits next
+// to its first.
+func SerpentineLayout(cols, rows int, wrap bool) Layout {
+	grid := make([][]int, cols)
+	for c := range grid {
+		grid[c] = make([]int, rows)
+		for r := range grid[c] {
+			x := c // position along the row in wiring order
+			if r%2 == 0 {
+				x = cols - 1 - c // even rows run right to left
+			}
+			grid[c][r] = r*cols + x
+		}
+	}
+	return newLayout(cols*rows, wrap, grid)
+}
+
 func newLayout(segments int, wrap bool, grid [][]int) Layout {
 	rows := 0
 	for _, col := range grid {

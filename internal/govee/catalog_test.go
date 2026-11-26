@@ -33,8 +33,10 @@ func TestCatalogLayoutsCoverSegments(t *testing.T) {
 }
 
 func TestLayoutForKnownAndUnknown(t *testing.T) {
-	if l := LayoutFor(" h6022 ", 0); l.Segments != 132 {
-		t.Errorf("H6022 segments = %d, want 132", l.Segments)
+	lamp := LayoutFor(" h6022 ", 0)
+	if lamp.Segments != 132 || lamp.Cols() != 12 || lamp.Rows() != 11 || !lamp.Wrap {
+		t.Errorf("H6022 layout: %d segments, %d cols x %d rows, wrap %v; want 132, 12x11, wrap",
+			lamp.Segments, lamp.Cols(), lamp.Rows(), lamp.Wrap)
 	}
 	bars := LayoutFor("H6046", 0)
 	if bars.Cols() != 2 || bars.Rows() != 10 || bars.At(1, 0) != 10 || bars.At(0, 9) != 9 {
@@ -78,5 +80,26 @@ func TestRunsLayoutUnevenColumns(t *testing.T) {
 	}
 	if l.At(2, 0) != noSegment || l.Column(5) != nil {
 		t.Error("out-of-range cells should be empty")
+	}
+}
+
+// The zigzag: the bottom row runs right to left, the next left to right.
+func TestSerpentineLayout(t *testing.T) {
+	l := SerpentineLayout(12, 11, true)
+	cells := []struct{ col, row, want int }{
+		{11, 0, 0},   // segment 0: bottom right
+		{0, 0, 11},   // bottom row ends at the left
+		{0, 1, 12},   // second row starts back at the left
+		{11, 1, 23},  // and ends at the right
+		{11, 2, 24},  // third row starts at the right again
+		{0, 10, 131}, // top row runs right to left, ending top left
+	}
+	for _, c := range cells {
+		if got := l.At(c.col, c.row); got != c.want {
+			t.Errorf("At(%d,%d) = %d, want %d", c.col, c.row, got, c.want)
+		}
+	}
+	if col := l.Column(0); len(col) != 11 || col[0] != 11 || col[1] != 12 || col[2] != 35 {
+		t.Errorf("column 0 = %v, want 11, 12, 35, ...", col)
 	}
 }

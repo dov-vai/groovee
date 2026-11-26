@@ -63,11 +63,13 @@ var catalog = map[string]profile{
 		layout:  RunsLayout(20, Run{Start: 0, Count: 10}, Run{Start: 10, Count: 10}),
 	},
 
-	// Table Lamp 2: a 12-wide grid of 11 rows, numbered from the bottom row
-	// with each row running opposite to the one below (serpentine). Layout
-	// can't describe a grid yet, so it's one run for now: effects that fill
-	// bottom to top rise row by row, zigzagging within each row.
-	"H6022": linear(132, Product{"Table Lamp 2", KindTableLamp, imageH6022}),
+	// Table Lamp 2: 12 columns around a round body, 11 rows up, wired in a
+	// zigzag from the bottom row. From OpenRGB's table; not yet checked on a
+	// real lamp (groovee layouttest shows whether the columns come out straight).
+	"H6022": {
+		product: Product{"Table Lamp 2", KindTableLamp, imageH6022},
+		layout:  SerpentineLayout(12, 11, true),
+	},
 
 	"H612F": linear(12, Product{"3m RGBIC+W Strip Light", KindStrip, imageH612F}),
 	"H6159": linear(1, Product{"Strip Light", KindStrip, imageH6159}), // one color zone
