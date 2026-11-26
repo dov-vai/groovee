@@ -35,10 +35,12 @@ export function PiecePicture({
   const box = placement.lying ? { width: SIZE, height: width } : { width, height: SIZE };
 
   return (
-    <span className="relative grid shrink-0 place-items-center" style={box}>
+    <span className="relative shrink-0" style={box}>
+      {/* Centered absolutely, so the standing-size picture turns inside the
+          box instead of pushing the layout before it turns. */}
       <span
-        className="relative overflow-hidden transition-transform duration-200"
-        style={{ width, height: SIZE, transform: `rotate(${turn}deg)` }}
+        className="absolute top-1/2 left-1/2 overflow-hidden transition-transform duration-200"
+        style={{ width, height: SIZE, transform: `translate(-50%, -50%) rotate(${turn}deg)` }}
       >
         {/* Not draggable itself: grabbing the picture must drag the piece,
             not the image file (which is the whole device picture). */}
