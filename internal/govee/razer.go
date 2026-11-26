@@ -19,9 +19,13 @@ func razerModeFrame(on bool) []byte {
 
 // razerSegmentFrame builds a packet carrying one color per segment.
 //
-// Layout: 0xBB, len_hi, len_lo, 0xB0, 0x01, N, [R,G,B]*N, checksum
-// where len = 2 + N*3 (the stretch flag + segment count + the RGB triples).
-func razerSegmentFrame(colors []RGB) []byte {
+// Layout: 0xBB, len_hi, len_lo, 0xB0, gradient, N, [R,G,B]*N, checksum
+// where len = 2 + N*3 (the gradient flag + segment count + the RGB triples).
+//
+// With gradient set, the firmware blends between neighboring colors across its
+// LEDs; without it, each segment shows its own color as a discrete block (what
+// OpenRGB sends by default).
+func razerSegmentFrame(colors []RGB, gradient bool) []byte {
 	n := len(colors)
 	dataLen := 2 + n*3
 	frame := make([]byte, 0, 6+n*3+1)
@@ -30,7 +34,7 @@ func razerSegmentFrame(colors []RGB) []byte {
 		byte(dataLen>>8),
 		byte(dataLen),
 		0xB0,
-		0x01,
+		boolToByte(gradient),
 		byte(n),
 	)
 	for _, c := range colors {

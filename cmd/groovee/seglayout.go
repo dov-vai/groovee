@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"strconv"
 	"time"
@@ -12,9 +13,18 @@ import (
 // can read the physical layout at a glance: confirm the segment count, see
 // which end is segment 0, and note the travel direction — all needed to map
 // screen regions onto the bars later.
+//
+// -crisp clears the frame's gradient flag, so each segment shows as its own
+// block instead of blending into its neighbors; run it both ways to compare.
 func runSegLayout(args []string) error {
+	fs := flag.NewFlagSet("seglayout", flag.ContinueOnError)
+	crisp := fs.Bool("crisp", false, "send discrete segments (gradient flag off)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	args = fs.Args()
 	if len(args) < 1 {
-		return fmt.Errorf("usage: groovee seglayout <ip> [count]")
+		return fmt.Errorf("usage: groovee seglayout [-crisp] <ip> [count]")
 	}
 	count := 20
 	if len(args) >= 2 {
@@ -25,7 +35,8 @@ func runSegLayout(args []string) error {
 		count = n
 	}
 
-	c, err := govee.NewLANController(govee.Device{IP: args[0]}, govee.WithSegmentCount(count))
+	c, err := govee.NewLANController(govee.Device{IP: args[0]},
+		govee.WithSegmentCount(count), govee.WithGradient(!*crisp))
 	if err != nil {
 		return err
 	}
@@ -41,8 +52,12 @@ func runSegLayout(args []string) error {
 	for i := range frame {
 		frame[i] = boldPalette[i%len(boldPalette)].c
 	}
-	fmt.Printf("Showing %d bold segments (cycling %d colors, static ~10s).\n",
-		count, len(boldPalette))
+	mode := "blended (gradient on)"
+	if *crisp {
+		mode = "crisp (gradient off)"
+	}
+	fmt.Printf("Showing %d bold segments, %s (cycling %d colors, static ~10s).\n",
+		count, mode, len(boldPalette))
 	fmt.Println("Count the color blocks per bar; note which end/bar is segment 0 (red):")
 	for i := range frame {
 		fmt.Printf("  segment %2d = %s\n", i, boldPalette[i%len(boldPalette)].name)

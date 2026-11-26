@@ -63,7 +63,8 @@ Usage:
   groovee brightness <ip> <0-100>  Set brightness
   groovee color <ip> <r> <g> <b>   Set RGB color (0-255 each)
   groovee status <ip>              Query current state
-  groovee seglayout <ip> [count]   Show bold colors per segment to count zones
+  groovee seglayout [-crisp] <ip> [count]
+                                   Show bold colors per segment to count zones
   groovee screen <ip> [model]      Mirror monitor edges onto the bars (Wayland)
   groovee audio <ip> [model]       Bass-bounce from system audio
   groovee daemon                   Run the tray daemon (reacts to the config file)

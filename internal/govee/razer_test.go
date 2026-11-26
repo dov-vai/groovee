@@ -7,10 +7,19 @@ import (
 
 func TestRazerFramesMatchReference(t *testing.T) {
 	seg := base64.StdEncoding.EncodeToString(
-		razerSegmentFrame([]RGB{{255, 0, 0}, {0, 255, 0}, {0, 0, 255}}),
+		razerSegmentFrame([]RGB{{255, 0, 0}, {0, 255, 0}, {0, 0, 255}}, true),
 	)
 	if want := "uwALsAED/wAAAP8AAAD//Q=="; seg != want {
 		t.Errorf("segment frame = %q, want %q", seg, want)
+	}
+
+	// Same frame without the gradient flag: byte 4 and the checksum change.
+	crisp := razerSegmentFrame([]RGB{{255, 0, 0}, {0, 255, 0}, {0, 0, 255}}, false)
+	if crisp[4] != 0x00 {
+		t.Errorf("gradient byte = %#x, want 0", crisp[4])
+	}
+	if got, want := crisp[len(crisp)-1], xorChecksum(crisp[:len(crisp)-1]); got != want {
+		t.Errorf("checksum = %#x, want %#x", got, want)
 	}
 
 	mode := base64.StdEncoding.EncodeToString(razerModeFrame(true))

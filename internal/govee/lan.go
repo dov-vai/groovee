@@ -25,6 +25,7 @@ type LANController struct {
 	segments   int
 	layout     *Layout // optional explicit override of the model's catalog geometry
 	listenPort int     // local UDP port to bind (0 = ephemeral)
+	gradient   bool    // ask the firmware to blend between segments
 }
 
 // Option configures a LANController at construction time.
@@ -54,6 +55,13 @@ func WithLayout(l Layout) Option {
 	}
 }
 
+// WithGradient sets the gradient flag on every segment frame. On (the
+// default), the firmware blends neighboring segment colors into each other; off,
+// each segment is a discrete block of its own color.
+func WithGradient(on bool) Option {
+	return func(c *LANController) { c.gradient = on }
+}
+
 // WithListenPort sets the local UDP port to bind. The default is ListenPort
 // (4002), where the device sends status replies. Pass 0 for an ephemeral port
 // when only sending fire-and-forget commands (e.g. a one-off brightness change),
@@ -81,6 +89,7 @@ func NewLANController(device Device, opts ...Option) (*LANController, error) {
 		addr:       &net.UDPAddr{IP: ip, Port: device.controlPort()},
 		segments:   SegmentCountFor(device.Model), // known models auto-configure
 		listenPort: ListenPort,
+		gradient:   true,
 	}
 	for _, opt := range opts {
 		opt(c) // options (incl. listen port) apply before we bind
@@ -155,7 +164,7 @@ func (c *LANController) EndStream() error {
 // SetSegments pushes one frame of per-segment colors. The frame is resized to
 // SegmentCount by cycling samples, so callers may pass any length.
 func (c *LANController) SetSegments(frame []RGB) error {
-	return c.sendRazer(razerSegmentFrame(fitColors(frame, c.segments)))
+	return c.sendRazer(razerSegmentFrame(fitColors(frame, c.segments), c.gradient))
 }
 
 // sendRazer base64-encodes a razer packet and sends it as a razer command.
