@@ -97,11 +97,14 @@ function Choice({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-1.5 text-sm">
+    // Label above, buttons sharing the full width: four sides don't fit beside
+    // a label in a menu this narrow.
+    <div className="flex flex-col gap-1.5 py-1.5 text-sm">
       <span>{label}</span>
       <ToggleButtonGroup
         disallowEmptySelection
         aria-label={label}
+        className="w-full"
         selectedKeys={[value]}
         selectionMode="single"
         size="sm"
@@ -111,7 +114,7 @@ function Choice({
         }}
       >
         {options.map((o, i) => (
-          <ToggleButton id={o.id} key={o.id}>
+          <ToggleButton className="flex-1" id={o.id} key={o.id}>
             {i > 0 && <ToggleButtonGroup.Separator />}
             {o.label}
           </ToggleButton>
