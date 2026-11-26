@@ -8,6 +8,7 @@ import { useDiscovery } from "./hooks/useDiscovery";
 import { useZoom } from "./hooks/useZoom";
 import { ConnectScreen } from "./components/ConnectScreen";
 import { DevicePicker } from "./components/DevicePicker";
+import { SetupCard } from "./components/SetupCard";
 import { SaveButton } from "./components/SaveButton";
 import { SettingsModal } from "./components/SettingsModal";
 import { SliderRow } from "./components/ui";
@@ -183,6 +184,12 @@ export default function App() {
         deviceProps && <ConnectScreen {...deviceProps} />
       ) : (
         <>
+          <SetupCard
+            device={cfg.device}
+            layout={cfg.layout}
+            onPlacementChange={(placement) => patch("device", { placement })}
+          />
+
           <Card className="mb-3.5 px-4 py-2.5">
             <SliderRow
               unit="%"

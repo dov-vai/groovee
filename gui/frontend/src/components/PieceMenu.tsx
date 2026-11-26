@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { Button, Spinner, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import type { PieceInfo, Placement, Side } from "../config";
+import { Hint, SwitchRow } from "./ui";
+
+// What opens when you click a piece in the setup card: where it sits, which way
+// it's turned, and a way to find it on the real device.
+
+const SIDES: { id: Side; label: string }[] = [
+  { id: "left", label: "Left" },
+  { id: "above", label: "Above" },
+  { id: "below", label: "Below" },
+  { id: "right", label: "Right" },
+];
+
+export function PieceMenu({
+  piece,
+  subtitle,
+  placement,
+  onSide,
+  onChange,
+  onBlink,
+}: {
+  piece: PieceInfo;
+  subtitle: string;
+  placement: Placement;
+  /** Moving to a side also picks that side's default orientation. */
+  onSide: (side: Side) => void;
+  onChange: (patch: Partial<Placement>) => void;
+  onBlink: () => Promise<void>;
+}) {
+  const [blinking, setBlinking] = useState(false);
+  const blink = async () => {
+    setBlinking(true);
+    try {
+      await onBlink();
+    } finally {
+      setBlinking(false);
+    }
+  };
+
+  return (
+    <div className="flex w-64 flex-col gap-1">
+      <div>
+        <p className="text-sm font-semibold">{piece.name}</p>
+        <p className="text-xs text-muted">{subtitle}</p>
+      </div>
+
+      <Choice
+        label="Side"
+        options={SIDES}
+        value={placement.side}
+        onChange={(side) => onSide(side as Side)}
+      />
+
+      {piece.canLie && (
+        <>
+          <Choice
+            label="Orientation"
+            options={[
+              { id: "standing", label: "Standing" },
+              { id: "lying", label: "Lying flat" },
+            ]}
+            value={placement.lying ? "lying" : "standing"}
+            onChange={(o) => onChange({ lying: o === "lying" })}
+          />
+          <SwitchRow
+            checked={placement.reversed}
+            label={placement.lying ? "Reversed" : "Upside down"}
+            onChange={(reversed) => onChange({ reversed })}
+          />
+          <Hint>
+            {placement.lying
+              ? "Turn on if the left of the screen shows on the right of this bar."
+              : "Turn on if the top of the screen shows at the bottom of this bar."}
+          </Hint>
+        </>
+      )}
+
+      <Button className="mt-2" isPending={blinking} size="sm" variant="outline" onPress={() => void blink()}>
+        {blinking && <Spinner color="current" size="sm" />}
+        Blink this light
+      </Button>
+    </div>
+  );
+}
+
+function Choice({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { id: string; label: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-1.5 text-sm">
+      <span>{label}</span>
+      <ToggleButtonGroup
+        disallowEmptySelection
+        aria-label={label}
+        selectedKeys={[value]}
+        selectionMode="single"
+        size="sm"
+        onSelectionChange={(keys) => {
+          const id = [...keys][0];
+          if (id) onChange(String(id));
+        }}
+      >
+        {options.map((o, i) => (
+          <ToggleButton id={o.id} key={o.id}>
+            {i > 0 && <ToggleButtonGroup.Separator />}
+            {o.label}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
+    </div>
+  );
+}

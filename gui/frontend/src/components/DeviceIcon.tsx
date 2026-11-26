@@ -37,7 +37,8 @@ export function useProduct(model: string): Product | undefined {
   return product;
 }
 
-function useDeviceImage(model: string, known: boolean): string {
+/** The device picture as a data URL once loaded; "" until then, or for none. */
+export function useDeviceImage(model: string, known: boolean): string {
   const [src, setSrc] = useState("");
   useEffect(() => {
     let live = true;
