@@ -25,8 +25,8 @@ func TestBlinkSegments(t *testing.T) {
 	if rec.begins != 1 || rec.ends != 1 {
 		t.Errorf("BeginStream %d times, EndStream %d times; want 1 each", rec.begins, rec.ends)
 	}
-	if len(rec.frames) != 12 {
-		t.Fatalf("%d frames, want 12 (6 on, 6 off)", len(rec.frames))
+	if len(rec.frames) != 6 {
+		t.Fatalf("%d frames, want 6 (3 on, 3 off)", len(rec.frames))
 	}
 	white := RGB{255, 255, 255}
 	for i, f := range rec.frames {

@@ -2,12 +2,13 @@ package govee
 
 import "time"
 
-// blinkStep is how long each on or off frame of a blink lasts: 4 Hz.
-var blinkStep = 125 * time.Millisecond
+// blinkStep is how long each on or off frame of a blink lasts: slow enough to
+// read as a few flashes rather than a strobe.
+var blinkStep = 300 * time.Millisecond
 
-const blinkFrames = 12 // 6 on, 6 off: about 1.5 s
+const blinkFrames = 6 // 3 on, 3 off: about 1.8 s
 
-// BlinkSegments flashes segs white on and off for about 1.5 s, everything else
+// BlinkSegments flashes segs white three times over about 1.8 s, everything else
 // black, so a person can see which physical piece those segments are. total is
 // the frame length. It turns streaming on and off around the flashes.
 func BlinkSegments(s SegmentStreamer, total int, segs []int) error {
