@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SunIcon } from "@phosphor-icons/react";
 import { Alert, Card, Spinner } from "@heroui/react";
-import { loadConfig, saveConfig, type Device } from "./api";
+import { applyScene, loadConfig, saveConfig, type Device } from "./api";
 import type { AppConfig, DeviceAddress, DeviceConfig, LayoutConfig, Mode } from "./config";
 import { useBrightness } from "./hooks/useBrightness";
 import { useDiscovery } from "./hooks/useDiscovery";
@@ -118,6 +118,10 @@ export default function App() {
 
   const save = async () => {
     if (!cfg) return false;
+    if (cfg.mode === "scene" && !cfg.scene) {
+      setError("Pick a scene first, or choose another mode.");
+      return false;
+    }
     try {
       await saveConfig(cfg);
       setError("");
@@ -208,6 +212,17 @@ export default function App() {
             onAudioChange={(p) => patch("audio", p)}
             onModeChange={(mode: Mode) => setCfg((c) => c && { ...c, mode })}
             onVideoChange={(p) => patch("video", p)}
+            onScenePick={async (scene) => {
+              // Saved and played at once: only the mode and the scene are
+              // written, so other unsaved edits stay unsaved.
+              try {
+                await applyScene(scene);
+                setCfg((c) => c && { ...c, mode: "scene", scene });
+                setError("");
+              } catch (e) {
+                setError(`Playing the scene failed: ${e}`);
+              }
+            }}
           />
         </>
       )}

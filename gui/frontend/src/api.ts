@@ -9,8 +9,18 @@
 
 import * as App from "../wailsjs/go/main/App";
 import { config } from "../wailsjs/go/models";
-import type { audio, govee, main } from "../wailsjs/go/models";
-import type { AppConfig, LayoutConfig, Mode, OnExit, OnLock, PieceInfo, Placement, Side } from "./config";
+import type { audio, govee, main, scenes as sceneModels } from "../wailsjs/go/models";
+import type {
+  AppConfig,
+  LayoutConfig,
+  Mode,
+  OnExit,
+  OnLock,
+  PieceInfo,
+  Placement,
+  SceneConfig,
+  Side,
+} from "./config";
 
 export type Device = govee.Device;
 export type AudioSource = audio.Source;
@@ -42,6 +52,40 @@ export const blinkPiece = (ip: string, model: string, layout: LayoutConfig | und
   App.BlinkPiece(ip, model, layoutArg(layout), piece);
 
 export type { Placement };
+
+export type SceneCategory = sceneModels.Category;
+export type Scene = sceneModels.Scene;
+
+// One catalog request per model per window.
+const catalogs = new Map<string, Promise<SceneCategory[]>>();
+
+export function loadScenes(model: string): Promise<SceneCategory[]> {
+  const key = modelKey(model);
+  let c = catalogs.get(key);
+  if (!c) {
+    c = App.Scenes(key);
+    c.catch(() => catalogs.delete(key)); // let a later visit try again
+    catalogs.set(key, c);
+  }
+  return c;
+}
+
+// Icons are shared between tiles and re-renders; "" means no icon.
+const sceneIcons = new Map<string, Promise<string>>();
+
+export function sceneIcon(url: string): Promise<string> {
+  if (!url) return Promise.resolve("");
+  let icon = sceneIcons.get(url);
+  if (!icon) {
+    icon = App.SceneIcon(url).catch(() => "");
+    sceneIcons.set(url, icon);
+  }
+  return icon;
+}
+
+/** Switch the lights to a scene now: saves just the mode and the scene. */
+export const applyScene = (scene: SceneConfig) =>
+  App.ApplyScene(config.Scene.createFrom(scene));
 export const audioSources = App.AudioSources;
 export const getBrightness = App.DeviceBrightness;
 export const setBrightness = App.SetBrightness;
@@ -112,5 +156,6 @@ function normalize(c: config.Config): AppConfig {
       onExit: (c.session?.onExit as OnExit) || "off",
     },
     layout: c.layout && { segments: c.layout.segments, bars: c.layout.bars ?? [] },
+    scene: c.scene && { name: c.scene.name, code: c.scene.code, param: c.scene.param ?? "" },
   };
 }

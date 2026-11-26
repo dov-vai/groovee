@@ -5,7 +5,7 @@
 // ({...cfg.video, fps}) and every optional field the Go side may omit is filled
 // in once, at the api.ts boundary, rather than guarded at every use site.
 
-export type Mode = "off" | "video" | "audio";
+export type Mode = "off" | "video" | "audio" | "scene";
 export type OnLock = "off" | "keepAudio" | "ignore";
 export type OnExit = "off" | "ignore";
 
@@ -114,6 +114,16 @@ export interface AppConfig {
   session: SessionConfig;
   /** Absent means "derive the geometry from the model". */
   layout?: LayoutConfig;
+  /** The built-in scene "scene" mode plays; absent until one is picked. */
+  scene?: SceneConfig;
+}
+
+/** A built-in scene, kept whole so the daemon can restore it offline. */
+export interface SceneConfig {
+  name: string;
+  code: number;
+  /** Base64 animation data; "" for scenes the firmware knows by code alone. */
+  param: string;
 }
 
 /** Pre-filled values for the geometry override, matching a two-bar H6046 set. */
