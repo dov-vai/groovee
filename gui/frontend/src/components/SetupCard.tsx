@@ -78,11 +78,11 @@ export function SetupCard({
       >
         Your setup
       </SectionHeading>
-      <div className="grid grid-cols-[minmax(4.5rem,auto)_8.125rem_minmax(4.5rem,auto)] justify-center gap-1.5">
+      <div className="grid grid-cols-[minmax(5.5rem,auto)_11rem_minmax(5.5rem,auto)] justify-center gap-1.5">
         <div
           aria-hidden
           // Drawn in the theme's own accent, so the screen changes with the theme.
-          className="col-start-2 row-start-2 h-[4.25rem] rounded-md border-2 border-border bg-linear-to-br from-accent/45 via-accent/15 to-surface-secondary"
+          className="col-start-2 row-start-2 h-[6.2rem] rounded-md border-2 border-border bg-linear-to-br from-accent/45 via-accent/15 to-surface-secondary"
         />
         {SLOTS.map(({ side, area }) => {
           // An empty slot above or below stays small but never changes size:

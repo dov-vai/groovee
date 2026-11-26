@@ -8,7 +8,7 @@ import { DeviceIcon, useDeviceImage } from "./DeviceIcon";
 // device's kind icon.
 
 /** Height of a standing piece, in px. */
-const SIZE = 56;
+const SIZE = 72;
 
 export function PiecePicture({
   model,
