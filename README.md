@@ -11,8 +11,9 @@ Syncs your Govee lights to your screen or your music, over the LAN.
 Built for the **H6046 light bars** on a **KDE/Wayland** Linux desktop.
 
 <p align="center">
-    <img width="32%" alt="Video Sync GUI" src="https://github.com/user-attachments/assets/450a5094-f1c3-42a0-bbc9-96cc86784f6a" />
-    <img width="32%" alt="Audio Sync GUI" src="https://github.com/user-attachments/assets/f97349d4-9db1-4a07-b4c1-53c759a72721" />
+    <img width="32%" alt="Video Sync GUI" src="https://github.com/user-attachments/assets/7742609d-746c-480f-be1f-554539bc3942" />
+    <img width="32%" alt="Audio Sync GUI" src="https://github.com/user-attachments/assets/2675fc9f-c69a-4916-8bde-91ff08de4cb6" />
+    <img width="32%" alt="Scenes GUI" src="https://github.com/user-attachments/assets/f9059a23-8dfe-4f53-ac17-1806c585f61a" />
 </p>
 
 # Features
@@ -20,11 +21,13 @@ Built for the **H6046 light bars** on a **KDE/Wayland** Linux desktop.
 - Video sync - mirrors your monitor's edges onto the bars
 - Audio sync - four reactive effects: bass bounce, gravity, scroll, band split
 - Color themes, including one built live from the playing track's album art
+- Built in scenes (from the official app)
 - Tray icon to switch modes, scroll it to change brightness
 - Config window, launched from the tray
 - Lights off on screen lock and suspend, restored when you're back
 - Lights off when you shut down or log out
 - Per-bar geometry, so the two bars aren't treated as one smeared strip
+- Bar placement editor for video sync
 
 # Requirements
 
