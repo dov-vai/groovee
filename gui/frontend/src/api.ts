@@ -23,6 +23,7 @@ export const saveConfig = (cfg: AppConfig): Promise<void> =>
 
 export const clearRestoreToken = App.ClearRestoreToken;
 export const discover = App.Discover;
+export const identify = App.Identify;
 export const audioSources = App.AudioSources;
 export const getBrightness = App.DeviceBrightness;
 export const setBrightness = App.SetBrightness;

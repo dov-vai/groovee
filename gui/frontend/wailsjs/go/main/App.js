@@ -30,6 +30,10 @@ export function GetConfig() {
   return window['go']['main']['App']['GetConfig']();
 }
 
+export function Identify(arg1) {
+  return window['go']['main']['App']['Identify'](arg1);
+}
+
 export function Products() {
   return window['go']['main']['App']['Products']();
 }

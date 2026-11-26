@@ -19,6 +19,8 @@ export function Discover():Promise<Array<govee.Device>>;
 
 export function GetConfig():Promise<config.Config>;
 
+export function Identify(arg1:string):Promise<govee.Device>;
+
 export function Products():Promise<Array<main.Product>>;
 
 export function Quit():Promise<void>;

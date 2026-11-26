@@ -74,6 +74,14 @@ func (a *App) Discover() ([]govee.Device, error) {
 	return govee.Discover(ctx)
 }
 
+// Identify asks the device at a typed-in address for its model and MAC, so the
+// address form doesn't have to ask. It fails when nothing answers there.
+func (a *App) Identify(ip string) (govee.Device, error) {
+	ctx, cancel := context.WithTimeout(a.ctx, 2*time.Second)
+	defer cancel()
+	return govee.Identify(ctx, ip)
+}
+
 // AudioSources lists selectable audio capture sources for the source dropdown.
 func (a *App) AudioSources() []audio.Source {
 	return audio.Sources()
