@@ -125,20 +125,6 @@ export namespace config {
 	        this.count = source["count"];
 	    }
 	}
-	export class BarMapping {
-	    edge: string;
-	    flip: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new BarMapping(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.edge = source["edge"];
-	        this.flip = source["flip"];
-	    }
-	}
 	
 	export class LayoutConfig {
 	    segments: number;
@@ -193,7 +179,6 @@ export namespace config {
 	    fadeOut: number;
 	    saturation: number;
 	    gammaCorrect: boolean;
-	    mapping: BarMapping[];
 	    restoreToken?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -208,8 +193,39 @@ export namespace config {
 	        this.fadeOut = source["fadeOut"];
 	        this.saturation = source["saturation"];
 	        this.gammaCorrect = source["gammaCorrect"];
-	        this.mapping = this.convertValues(source["mapping"], BarMapping);
 	        this.restoreToken = source["restoreToken"];
+	    }
+	}
+	export class Placement {
+	    side: string;
+	    lying: boolean;
+	    reversed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Placement(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.side = source["side"];
+	        this.lying = source["lying"];
+	        this.reversed = source["reversed"];
+	    }
+	}
+	export class Device {
+	    ip: string;
+	    model: string;
+	    placement?: Placement[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Device(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.model = source["model"];
+	        this.placement = this.convertValues(source["placement"], Placement);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -229,20 +245,6 @@ export namespace config {
 		    }
 		    return a;
 		}
-	}
-	export class Device {
-	    ip: string;
-	    model: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new Device(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.ip = source["ip"];
-	        this.model = source["model"];
-	    }
 	}
 	export class Config {
 	    device: Device;
@@ -288,6 +290,7 @@ export namespace config {
 	
 	
 	
+	
 
 }
 
@@ -316,6 +319,24 @@ export namespace govee {
 
 export namespace main {
 	
+	export class PieceInfo {
+	    name: string;
+	    canLie: boolean;
+	    side: string;
+	    crop: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PieceInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.canLie = source["canLie"];
+	        this.side = source["side"];
+	        this.crop = source["crop"];
+	    }
+	}
 	export class Product {
 	    model: string;
 	    name: string;

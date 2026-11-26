@@ -7,6 +7,8 @@ import {main} from '../models';
 
 export function AudioSources():Promise<Array<audio.Source>>;
 
+export function BlinkPiece(arg1:string,arg2:string,arg3:config.LayoutConfig,arg4:number):Promise<void>;
+
 export function ClearRestoreToken():Promise<void>;
 
 export function Defaults():Promise<config.Config>;
@@ -20,6 +22,8 @@ export function Discover():Promise<Array<govee.Device>>;
 export function GetConfig():Promise<config.Config>;
 
 export function Identify(arg1:string):Promise<govee.Device>;
+
+export function Pieces(arg1:string,arg2:config.LayoutConfig):Promise<Array<main.PieceInfo>>;
 
 export function Products():Promise<Array<main.Product>>;
 

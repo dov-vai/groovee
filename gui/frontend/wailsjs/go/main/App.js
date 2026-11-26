@@ -6,6 +6,10 @@ export function AudioSources() {
   return window['go']['main']['App']['AudioSources']();
 }
 
+export function BlinkPiece(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['BlinkPiece'](arg1, arg2, arg3, arg4);
+}
+
 export function ClearRestoreToken() {
   return window['go']['main']['App']['ClearRestoreToken']();
 }
@@ -32,6 +36,10 @@ export function GetConfig() {
 
 export function Identify(arg1) {
   return window['go']['main']['App']['Identify'](arg1);
+}
+
+export function Pieces(arg1, arg2) {
+  return window['go']['main']['App']['Pieces'](arg1, arg2);
 }
 
 export function Products() {
