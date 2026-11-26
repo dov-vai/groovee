@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { useDrag } from "react-aria";
+import { useEffect, useRef, useState } from "react";
+import { DragPreview, useDrag } from "react-aria";
+import type { DragPreviewRenderer } from "react-aria-components";
 import { DropZone } from "react-aria-components";
 import { Card, Popover } from "@heroui/react";
 import { blinkPiece, pieces as fetchPieces, type Product } from "../api";
@@ -159,11 +160,16 @@ function PieceButton({
   onDragging: (dragging: boolean) => void;
   children: React.ReactNode;
 }) {
+  // Without a preview of its own the drag image is a snapshot of the page
+  // around the piece, which catches a neighbor's label when two pieces share a
+  // side. This draws just this piece.
+  const preview = useRef<DragPreviewRenderer>(null);
   // hasDragButton keeps Enter and Space for opening the menu; keyboard users
   // move a piece with the menu's Side control instead.
   const { dragProps, isDragging } = useDrag({
     getItems: () => [{ [PIECE]: String(index) }],
     hasDragButton: true,
+    preview,
     onDragStart: () => onDragging(true),
     onDragEnd: () => onDragging(false),
   });
@@ -181,6 +187,14 @@ function PieceButton({
         <PiecePicture model={model} piece={piece} placement={placement} product={product} />
         <span className="text-[0.6875rem] whitespace-nowrap text-muted">{piece.name}</span>
       </Popover.Trigger>
+      <DragPreview ref={preview}>
+        {() => (
+          <div className="flex flex-col items-center gap-1.5 rounded-lg bg-surface px-1.5 py-1">
+            <PiecePicture model={model} piece={piece} placement={placement} product={product} />
+            <span className="text-[0.6875rem] whitespace-nowrap text-muted">{piece.name}</span>
+          </div>
+        )}
+      </DragPreview>
       <Popover.Content placement="bottom">
         <Popover.Arrow />
         <Popover.Dialog className="p-3">{children}</Popover.Dialog>

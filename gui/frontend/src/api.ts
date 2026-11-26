@@ -63,16 +63,27 @@ export const productFor = (all: Map<string, Product>, model: string) => all.get(
 // One request per model per window: a device appears in the list and the header
 // at once, and both should share the download. "" means no picture.
 const images = new Map<string, Promise<string>>();
+// The pictures already loaded, so a component drawn in a hurry (a drag
+// preview, snapshotted the moment it renders) can have one straight away.
+const loaded = new Map<string, string>();
 
 export function deviceImage(model: string): Promise<string> {
   const key = modelKey(model);
   let img = images.get(key);
   if (!img) {
-    img = App.DeviceImage(key).catch(() => "");
+    img = App.DeviceImage(key)
+      .catch(() => "")
+      .then((src) => {
+        loaded.set(key, src);
+        return src;
+      });
     images.set(key, img);
   }
   return img;
 }
+
+/** The picture if it has already loaded, else "". */
+export const loadedDeviceImage = (model: string) => loaded.get(modelKey(model)) ?? "";
 
 // normalize fills in what an older or partial config file may be missing, so the
 // components can treat every field as present.

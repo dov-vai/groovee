@@ -8,7 +8,7 @@ import {
   WaveSineIcon,
   type Icon,
 } from "@phosphor-icons/react";
-import { deviceImage, loadProducts, productFor, type Product } from "../api";
+import { deviceImage, loadedDeviceImage, loadProducts, productFor, type Product } from "../api";
 
 // What a device looks like in the UI: Govee's own picture of it when the model
 // is in the catalog and the picture could be loaded, otherwise an icon for its
@@ -39,10 +39,12 @@ export function useProduct(model: string): Product | undefined {
 
 /** The device picture as a data URL once loaded; "" until then, or for none. */
 export function useDeviceImage(model: string, known: boolean): string {
-  const [src, setSrc] = useState("");
+  // Start from an already-loaded picture: a drag preview is snapshotted as
+  // soon as it renders, before any effect could fill it in.
+  const [src, setSrc] = useState(() => (known ? loadedDeviceImage(model) : ""));
   useEffect(() => {
     let live = true;
-    setSrc("");
+    setSrc(known ? loadedDeviceImage(model) : "");
     if (known) void deviceImage(model).then((img) => live && setSrc(img));
     return () => {
       live = false;
