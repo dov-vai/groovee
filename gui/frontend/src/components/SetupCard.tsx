@@ -83,52 +83,59 @@ export function SetupCard({
           aria-hidden
           className="col-start-2 row-start-2 h-[4.25rem] rounded-md border-2 border-border bg-gradient-to-br from-slate-800 via-indigo-900 to-violet-900"
         />
-        {SLOTS.map(({ side, area }) => (
-          <DropZone
-            aria-label={`${side} of the screen`}
-            className={({ isDropTarget }) =>
-              cx(
-                "flex min-h-12 items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
-                area,
-                dragging && "border-border",
-                isDropTarget && "border-accent bg-accent/10",
-              )
-            }
-            getDropOperation={(types) => (types.has(PIECE) ? "move" : "cancel")}
-            key={side}
-            onDrop={async (e) => {
-              for (const item of e.items) {
-                if (item.kind === "text" && item.types.has(PIECE)) {
-                  moveTo(Number(await item.getText(PIECE)), side);
-                }
+        {SLOTS.map(({ side, area }) => {
+          // An empty slot above or below the screen takes no room until a
+          // drag needs somewhere to drop.
+          const collapsed =
+            isHorizontal(side) && !dragging && !placements.some((p) => p.side === side);
+          return (
+            <DropZone
+              aria-label={`${side} of the screen`}
+              className={({ isDropTarget }) =>
+                cx(
+                  "flex items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
+                  collapsed ? "h-0" : "min-h-12",
+                  area,
+                  dragging && "border-border",
+                  isDropTarget && "border-accent bg-accent/10",
+                )
               }
-            }}
-          >
-            {pieces.map(
-              (piece, i) =>
-                placements[i].side === side && (
-                  <PieceButton
-                    key={i}
-                    index={i}
-                    model={device.model}
-                    piece={piece}
-                    placement={placements[i]}
-                    product={product}
-                    onDragging={setDragging}
-                  >
-                    <PieceMenu
+              getDropOperation={(types) => (types.has(PIECE) ? "move" : "cancel")}
+              key={side}
+              onDrop={async (e) => {
+                for (const item of e.items) {
+                  if (item.kind === "text" && item.types.has(PIECE)) {
+                    moveTo(Number(await item.getText(PIECE)), side);
+                  }
+                }
+              }}
+            >
+              {pieces.map(
+                (piece, i) =>
+                  placements[i].side === side && (
+                    <PieceButton
+                      key={i}
+                      index={i}
+                      model={device.model}
                       piece={piece}
                       placement={placements[i]}
-                      subtitle={subtitle}
-                      onBlink={() => blinkPiece(device.ip, device.model, layout, i)}
-                      onChange={(patch) => edit(i, patch)}
-                      onSide={(s) => moveTo(i, s)}
-                    />
-                  </PieceButton>
-                ),
-            )}
-          </DropZone>
-        ))}
+                      product={product}
+                      onDragging={setDragging}
+                    >
+                      <PieceMenu
+                        piece={piece}
+                        placement={placements[i]}
+                        subtitle={subtitle}
+                        onBlink={() => blinkPiece(device.ip, device.model, layout, i)}
+                        onChange={(patch) => edit(i, patch)}
+                        onSide={(s) => moveTo(i, s)}
+                      />
+                    </PieceButton>
+                  ),
+              )}
+            </DropZone>
+          );
+        })}
       </div>
     </Card>
   );
