@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"slices"
 
 	"github.com/dov-vai/groovee/internal/mathx"
 	"time"
@@ -198,8 +199,27 @@ func (c *LANController) Status() (Status, error) {
 
 // queryStatus sends one status command and waits up to timeout for a reply.
 func (c *LANController) queryStatus(cmd string, timeout time.Duration) (Status, error) {
-	if err := c.send(newCommand(cmd, map[string]any{})); err != nil {
+	// Accept either reply kind, whichever was asked: firmware doesn't always
+	// answer under the name it was asked by.
+	reply, err := c.query(cmd, timeout, "devStatus", "status")
+	if err != nil {
 		return Status{}, err
+	}
+	d := reply.Msg.Data
+	return Status{
+		PowerOn:    d.OnOff != 0,
+		Brightness: d.Brightness,
+		Color:      RGB{uint8(d.Color.R), uint8(d.Color.G), uint8(d.Color.B)},
+		ColorTempK: d.ColorTemInKelvin,
+	}, nil
+}
+
+// query sends a status-type command and waits up to timeout for a reply from
+// the device whose cmd is one of accept, skipping unrelated traffic on the
+// shared port.
+func (c *LANController) query(cmd string, timeout time.Duration, accept ...string) (statusReply, error) {
+	if err := c.send(newCommand(cmd, map[string]any{})); err != nil {
+		return statusReply{}, err
 	}
 
 	c.conn.SetReadDeadline(time.Now().Add(timeout))
@@ -207,9 +227,8 @@ func (c *LANController) queryStatus(cmd string, timeout time.Duration) (Status, 
 	for {
 		n, src, err := c.conn.ReadFromUDP(buf)
 		if err != nil {
-			return Status{}, fmt.Errorf("waiting for status from %s: %w", c.device.IP, err)
+			return statusReply{}, fmt.Errorf("waiting for %s reply from %s: %w", cmd, c.device.IP, err)
 		}
-		// Ignore unrelated traffic on the shared broadcast port.
 		if src.IP.String() != c.device.IP {
 			continue
 		}
@@ -217,17 +236,31 @@ func (c *LANController) queryStatus(cmd string, timeout time.Duration) (Status, 
 		if err := json.Unmarshal(buf[:n], &reply); err != nil {
 			continue
 		}
-		if reply.Msg.Cmd != "devStatus" && reply.Msg.Cmd != "status" {
-			continue
+		if slices.Contains(accept, reply.Msg.Cmd) {
+			return reply, nil
 		}
-		d := reply.Msg.Data
-		return Status{
-			PowerOn:    d.OnOff != 0,
-			Brightness: d.Brightness,
-			Color:      RGB{uint8(d.Color.R), uint8(d.Color.G), uint8(d.Color.B)},
-			ColorTempK: d.ColorTemInKelvin,
-		}, nil
 	}
+}
+
+// StreamState is what a device says about segment streaming.
+type StreamState struct {
+	Supported bool // the device answered with a valid streaming status packet
+	Active    bool // streaming mode is currently on
+}
+
+// ProbeStreaming asks the device whether it supports segment streaming. It
+// sends "status" and checks the reply for a razer status packet, the way
+// OpenRGB detects support for models it doesn't know.
+//
+// A reply without the packet means Supported is false, not an error: older
+// firmware answers "status" without it. Supported proves the device speaks the
+// streaming protocol, not how many segments it has.
+func (c *LANController) ProbeStreaming() (StreamState, error) {
+	reply, err := c.query("status", statusTimeout, "status")
+	if err != nil {
+		return StreamState{}, err
+	}
+	return parseStreamState(reply.Msg.Data.Pt), nil
 }
 
 func (c *LANController) Close() error {

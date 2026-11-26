@@ -30,6 +30,8 @@ func main() {
 		err = runColor(os.Args[2:])
 	case "status":
 		err = runStatus(os.Args[2:])
+	case "probe":
+		err = runProbe(os.Args[2:])
 	case "seglayout":
 		err = runSegLayout(os.Args[2:])
 	case "screen":
@@ -63,6 +65,7 @@ Usage:
   groovee brightness <ip> <0-100>  Set brightness
   groovee color <ip> <r> <g> <b>   Set RGB color (0-255 each)
   groovee status <ip>              Query current state
+  groovee probe <ip>               Ask whether a device supports segment streaming
   groovee seglayout [-crisp] <ip> [count]
                                    Show bold colors per segment to count zones
   groovee screen <ip> [model]      Mirror monitor edges onto the bars (Wayland)
@@ -168,6 +171,30 @@ func runStatus(args []string) error {
 	fmt.Printf("brightness: %d%%\n", s.Brightness)
 	fmt.Printf("color:      rgb(%d, %d, %d)\n", s.Color.R, s.Color.G, s.Color.B)
 	fmt.Printf("color temp: %dK\n", s.ColorTempK)
+	return nil
+}
+
+// runProbe reports whether a device says it supports segment streaming, which
+// is how to check a model groovee has no catalog entry for.
+func runProbe(args []string) error {
+	if len(args) < 1 {
+		return fmt.Errorf("usage: groovee probe <ip>")
+	}
+	c, err := govee.NewLANController(govee.Device{IP: args[0]})
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	st, err := c.ProbeStreaming()
+	if err != nil {
+		return err
+	}
+	if !st.Supported {
+		fmt.Println("streaming: not reported (the device may still support it; older firmware doesn't say)")
+		return nil
+	}
+	fmt.Println("streaming: supported")
+	fmt.Printf("active:    %v\n", st.Active)
 	return nil
 }
 

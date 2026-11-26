@@ -1,5 +1,7 @@
 package govee
 
+import "encoding/base64"
+
 // The Govee "razer" (DreamView) protocol streams per-segment color. Frames are
 // raw byte packets, XOR-checksummed, base64-encoded, and sent as the "pt"
 // field of a razer command. Two frame kinds are used:
@@ -41,6 +43,24 @@ func razerSegmentFrame(colors []RGB, gradient bool) []byte {
 		frame = append(frame, c.R, c.G, c.B)
 	}
 	return append(frame, xorChecksum(frame))
+}
+
+// parseStreamState decodes the razer status packet a device may attach to its
+// "status" reply: exactly 0xBB 0x00 0x01 0xB2 <0|1> <checksum>, where the
+// fifth byte says whether streaming is on. Anything else, including an empty
+// string, means the device didn't report streaming support.
+func parseStreamState(pt string) StreamState {
+	b, err := base64.StdEncoding.DecodeString(pt)
+	if err != nil || len(b) != 6 {
+		return StreamState{}
+	}
+	if b[0] != 0xBB || b[1] != 0x00 || b[2] != 0x01 || b[3] != 0xB2 || b[4] > 1 {
+		return StreamState{}
+	}
+	if xorChecksum(b[:5]) != b[5] {
+		return StreamState{}
+	}
+	return StreamState{Supported: true, Active: b[4] == 1}
 }
 
 // fitColors resizes a frame to exactly count segments by cycling the samples,

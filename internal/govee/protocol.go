@@ -48,6 +48,9 @@ type statusReply struct {
 				B int `json:"b"`
 			} `json:"color"`
 			ColorTemInKelvin int `json:"colorTemInKelvin"`
+			// Pt is a base64 razer packet some firmware attaches to its "status"
+			// reply; see parseStreamState.
+			Pt string `json:"pt"`
 		} `json:"data"`
 	} `json:"msg"`
 }

@@ -44,3 +44,27 @@ func TestFitColorsCyclesAndPads(t *testing.T) {
 		t.Errorf("empty input should pad with black, got %v", empty)
 	}
 }
+
+func TestParseStreamState(t *testing.T) {
+	packet := func(b ...byte) string {
+		return base64.StdEncoding.EncodeToString(append(b, xorChecksum(b)))
+	}
+	cases := []struct {
+		name string
+		pt   string
+		want StreamState
+	}{
+		{"armed", packet(0xBB, 0x00, 0x01, 0xB2, 0x01), StreamState{Supported: true, Active: true}},
+		{"idle", packet(0xBB, 0x00, 0x01, 0xB2, 0x00), StreamState{Supported: true}},
+		{"absent", "", StreamState{}},
+		{"not base64", "%%%", StreamState{}},
+		{"wrong subcommand", packet(0xBB, 0x00, 0x01, 0xB1, 0x01), StreamState{}},
+		{"bad state byte", packet(0xBB, 0x00, 0x01, 0xB2, 0x02), StreamState{}},
+		{"bad checksum", base64.StdEncoding.EncodeToString([]byte{0xBB, 0x00, 0x01, 0xB2, 0x01, 0x00}), StreamState{}},
+	}
+	for _, tc := range cases {
+		if got := parseStreamState(tc.pt); got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
