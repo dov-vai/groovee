@@ -1,6 +1,6 @@
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Button, Card, Spinner } from "@heroui/react";
-import type { DeviceConfig } from "../config";
+import type { DeviceAddress, DeviceConfig } from "../config";
 import { DeviceList, type Discovery } from "./DeviceList";
 import { ManualAddress } from "./ManualAddress";
 import { CollapsibleSection } from "./ui";
@@ -19,7 +19,7 @@ export function ConnectScreen({
   device: DeviceConfig;
   discovery: Discovery;
   onSelect: (ip: string) => void;
-  onManualChange: (device: DeviceConfig) => void;
+  onManualChange: (device: DeviceAddress) => void;
   onRescan: () => void;
 }) {
   return (

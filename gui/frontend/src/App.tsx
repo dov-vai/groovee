@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SunIcon } from "@phosphor-icons/react";
 import { Alert, Card, Spinner } from "@heroui/react";
 import { loadConfig, saveConfig, type Device } from "./api";
-import type { AppConfig, DeviceConfig, LayoutConfig, Mode } from "./config";
+import type { AppConfig, DeviceAddress, DeviceConfig, LayoutConfig, Mode } from "./config";
 import { useBrightness } from "./hooks/useBrightness";
 import { useDiscovery } from "./hooks/useDiscovery";
 import { useZoom } from "./hooks/useZoom";
@@ -27,6 +27,15 @@ import { TopBar } from "./components/TopBar";
 
 /** The config branches a panel can patch. */
 type Section = "device" | "video" | "audio" | "session";
+
+// Pointing at a device keeps where its pieces were placed when the model is the
+// same (a re-pick, or a new address after DHCP); a different model has
+// different pieces, so it starts from their defaults.
+const moveTo = (cur: DeviceConfig, ip: string, model: string): DeviceConfig => ({
+  ip,
+  model,
+  placement: model === cur.model ? cur.placement : [],
+});
 
 export default function App() {
   const zoom = useZoom();
@@ -65,7 +74,7 @@ export default function App() {
   // hand-entered one.
   const setDevice = useCallback(
     (d: Device) =>
-      setCfg((c) => c && { ...c, device: { ip: d.IP, model: d.Model || c.device.model } }),
+      setCfg((c) => c && { ...c, device: moveTo(c.device, d.IP, d.Model || c.device.model) }),
     [],
   );
 
@@ -76,7 +85,7 @@ export default function App() {
     setCfg((c) =>
       !c || c.device.ip || found.length !== 1
         ? c
-        : { ...c, device: { ip: found[0].IP, model: found[0].Model || c.device.model } },
+        : { ...c, device: moveTo(c.device, found[0].IP, found[0].Model || c.device.model) },
     );
   }, [scan]);
 
@@ -123,7 +132,8 @@ export default function App() {
     device: cfg.device,
     discovery,
     onSelect: selectDevice,
-    onManualChange: (d: DeviceConfig) => patch("device", d),
+    onManualChange: (d: DeviceAddress) =>
+      setCfg((c) => c && { ...c, device: moveTo(c.device, d.ip, d.model) }),
     onRescan: () => void rescan(),
   };
   // Everything below only means something once there's a light to send it to.

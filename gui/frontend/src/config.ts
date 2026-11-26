@@ -6,18 +6,56 @@
 // in once, at the api.ts boundary, rather than guarded at every use site.
 
 export type Mode = "off" | "video" | "audio";
-export type Edge = "left" | "right";
 export type OnLock = "off" | "keepAudio" | "ignore";
 export type OnExit = "off" | "ignore";
+
+export type Side = "left" | "above" | "below" | "right";
+
+/** Where one piece of the device sits around the screen (internal/config). */
+export interface Placement {
+  side: Side;
+  lying: boolean;
+  /** Upside down when standing, left-right swapped when lying. */
+  reversed: boolean;
+}
 
 export interface DeviceConfig {
   ip: string;
   model: string;
+  /** One per piece, in piece order; missing entries use the piece's default. */
+  placement: Placement[];
 }
 
-export interface BarMapping {
-  edge: Edge;
-  flip: boolean;
+/** What picking or typing a device decides; the placement follows from it. */
+export type DeviceAddress = Pick<DeviceConfig, "ip" | "model">;
+
+/** One piece of the device, as the GUI backend describes it (gui/pieces.go). */
+export interface PieceInfo {
+  name: string;
+  canLie: boolean;
+  /** Default side. */
+  side: Side;
+  /** Horizontal slice of the device picture showing this piece; [0, 0] = none. */
+  crop: [number, number];
+}
+
+const isHorizontal = (side: Side) => side === "above" || side === "below";
+
+/** The default placement a piece takes on a side: lying flat above or below
+ *  the screen when it can, standing otherwise. */
+export const placeOn = (piece: PieceInfo, side: Side): Placement => ({
+  side,
+  lying: piece.canLie && isHorizontal(side),
+  reversed: false,
+});
+
+/** Every piece's placement, saved or default: the same rules as Resolve in
+ *  internal/app/placement.go. */
+export function resolvePlacements(pieces: PieceInfo[], saved: Placement[]): Placement[] {
+  return pieces.map((piece, i) => {
+    const p = saved[i] ?? placeOn(piece, piece.side);
+    return piece.canLie ? p : { ...p, lying: false, reversed: false };
+  });
 }
 
 export interface VideoConfig {
@@ -27,7 +65,6 @@ export interface VideoConfig {
   fadeOut: number;
   saturation: number;
   gammaCorrect: boolean;
-  mapping: BarMapping[];
   /** Daemon-owned; carried through untouched (the Go side rewrites it on save). */
   restoreToken?: string;
 }

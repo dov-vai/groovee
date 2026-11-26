@@ -1,6 +1,6 @@
 import { ArrowsClockwiseIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { Button, Popover, Spinner } from "@heroui/react";
-import type { DeviceConfig } from "../config";
+import type { DeviceAddress, DeviceConfig } from "../config";
 import { DeviceIcon, useProduct } from "./DeviceIcon";
 import { DeviceList, type Discovery } from "./DeviceList";
 import { ManualAddress } from "./ManualAddress";
@@ -20,7 +20,7 @@ export function DevicePicker({
   device: DeviceConfig;
   discovery: Discovery;
   onSelect: (ip: string) => void;
-  onManualChange: (device: DeviceConfig) => void;
+  onManualChange: (device: DeviceAddress) => void;
   onRescan: () => void;
 }) {
   const product = useProduct(device.model);

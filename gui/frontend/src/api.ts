@@ -10,7 +10,7 @@
 import * as App from "../wailsjs/go/main/App";
 import { config } from "../wailsjs/go/models";
 import type { audio, govee, main } from "../wailsjs/go/models";
-import type { AppConfig, Edge, Mode, OnExit, OnLock } from "./config";
+import type { AppConfig, LayoutConfig, Mode, OnExit, OnLock, PieceInfo, Placement, Side } from "./config";
 
 export type Device = govee.Device;
 export type AudioSource = audio.Source;
@@ -24,6 +24,24 @@ export const saveConfig = (cfg: AppConfig): Promise<void> =>
 export const clearRestoreToken = App.ClearRestoreToken;
 export const discover = App.Discover;
 export const identify = App.Identify;
+
+// The layout override as currently edited, so pieces and blinking follow what
+// the device will do once saved. undefined = derive it from the model.
+const layoutArg = (layout?: LayoutConfig) =>
+  (layout ? config.LayoutConfig.createFrom(layout) : null) as config.LayoutConfig;
+
+export const pieces = async (model: string, layout?: LayoutConfig): Promise<PieceInfo[]> =>
+  (await App.Pieces(model, layoutArg(layout))).map((p) => ({
+    name: p.name,
+    canLie: p.canLie,
+    side: p.side as Side,
+    crop: [p.crop?.[0] ?? 0, p.crop?.[1] ?? 0],
+  }));
+
+export const blinkPiece = (ip: string, model: string, layout: LayoutConfig | undefined, piece: number) =>
+  App.BlinkPiece(ip, model, layoutArg(layout), piece);
+
+export type { Placement };
 export const audioSources = App.AudioSources;
 export const getBrightness = App.DeviceBrightness;
 export const setBrightness = App.SetBrightness;
@@ -61,15 +79,17 @@ export function deviceImage(model: string): Promise<string> {
 function normalize(c: config.Config): AppConfig {
   const th = c.audio.bassBounce.theme ?? {};
   return {
-    device: { ip: c.device?.ip ?? "", model: c.device?.model ?? "" },
-    mode: (c.mode as Mode) || "off",
-    video: {
-      ...c.video,
-      mapping: (c.video.mapping ?? []).map((m) => ({
-        edge: (m.edge as Edge) || "left",
-        flip: !!m.flip,
+    device: {
+      ip: c.device?.ip ?? "",
+      model: c.device?.model ?? "",
+      placement: (c.device?.placement ?? []).map((p) => ({
+        side: (p.side as Side) || "left",
+        lying: !!p.lying,
+        reversed: !!p.reversed,
       })),
     },
+    mode: (c.mode as Mode) || "off",
+    video: { ...c.video },
     audio: {
       ...c.audio,
       source: c.audio.source ?? "",

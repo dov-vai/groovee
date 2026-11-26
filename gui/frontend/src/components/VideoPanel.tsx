@@ -1,17 +1,9 @@
 import { useState } from "react";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
-import { Button, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { Button } from "@heroui/react";
 import { clearRestoreToken } from "../api";
-import type { BarMapping, VideoConfig } from "../config";
-import {
-  AddButton,
-  CollapsibleSection,
-  Hint,
-  RemoveButton,
-  Row,
-  SliderRow,
-  SwitchRow,
-} from "./ui";
+import type { VideoConfig } from "../config";
+import { Row, SliderRow, SwitchRow } from "./ui";
 
 export function VideoPanel({
   video,
@@ -20,9 +12,6 @@ export function VideoPanel({
   video: VideoConfig;
   onChange: (patch: Partial<VideoConfig>) => void;
 }) {
-  const editMapping = (i: number, patch: Partial<BarMapping>) =>
-    onChange({ mapping: video.mapping.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
-
   return (
     <>
       <Row label="Shared screen">
@@ -76,60 +65,6 @@ export function VideoPanel({
         onChange={(gammaCorrect) => onChange({ gammaCorrect })}
       />
 
-      <CollapsibleSection title="Bar mapping">
-      <div className="flex flex-col gap-2">
-        {video.mapping.map((m, i) => (
-          <div className="flex items-center gap-2" key={i}>
-            <span className="tabular w-12 shrink-0 text-xs text-muted">bar {i}</span>
-            <ToggleButtonGroup
-              disallowEmptySelection
-              aria-label={`Screen edge for bar ${i}`}
-              selectedKeys={[m.edge]}
-              selectionMode="single"
-              size="sm"
-              onSelectionChange={(keys) => {
-                const edge = [...keys][0];
-                if (edge) editMapping(i, { edge: edge as BarMapping["edge"] });
-              }}
-            >
-              <ToggleButton id="left">Left</ToggleButton>
-              <ToggleButton id="right">
-                <ToggleButtonGroup.Separator />
-                Right
-              </ToggleButton>
-            </ToggleButtonGroup>
-            <ToggleButton
-              aria-label={`Flip bar ${i}`}
-              isSelected={m.flip}
-              size="sm"
-              onChange={(flip) => editMapping(i, { flip })}
-            >
-              Flip
-            </ToggleButton>
-            <RemoveButton
-              label={`Remove bar ${i}`}
-              onPress={() => onChange({ mapping: video.mapping.filter((_, j) => j !== i) })}
-            />
-          </div>
-        ))}
-      </div>
-      <AddButton
-        onPress={() =>
-          onChange({
-            mapping: [
-              ...video.mapping,
-              { edge: video.mapping.length ? "right" : "left", flip: false },
-            ],
-          })
-        }
-      >
-        Add bar
-      </AddButton>
-      <Hint>
-        Each bar takes its colours from one side of the screen. Flip reverses which end of the bar
-        gets the top of the screen.
-      </Hint>
-      </CollapsibleSection>
     </>
   );
 }
