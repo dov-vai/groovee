@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Spinner } from "@heroui/react";
+import { Button, Spinner } from "@heroui/react";
 import { loadScenes, sceneIcon, type Scene, type SceneCategory } from "../api";
 import type { SceneConfig } from "../config";
 import { SectionHeading, cx } from "./ui";
@@ -20,6 +20,7 @@ export function ScenePanel({
   const [categories, setCategories] = useState<SceneCategory[] | null>(null);
   const [error, setError] = useState("");
   const [picking, setPicking] = useState<number | null>(null);
+  const [attempt, setAttempt] = useState(0); // bumped by "Try again"
 
   useEffect(() => {
     let live = true;
@@ -32,19 +33,23 @@ export function ScenePanel({
     return () => {
       live = false;
     };
-  }, [model]);
+  }, [model, attempt]);
 
   if (error) {
     return (
-      <p className="py-6 text-center text-sm text-muted">
-        Couldn't load this light's scenes: {error}
-      </p>
+      <div className="flex flex-col items-center gap-3 py-6 text-center text-sm text-muted">
+        <p>Couldn't load this light's scenes from Govee: {error}</p>
+        <Button size="sm" variant="outline" onPress={() => setAttempt((a) => a + 1)}>
+          Try again
+        </Button>
+      </div>
     );
   }
   if (!categories) {
     return (
       <p className="flex items-center justify-center gap-2.5 py-6 text-sm text-muted">
-        <Spinner size="sm" /> Loading scenes…
+        {/* The catalog is cached afterwards; Govee's server can be slow. */}
+        <Spinner size="sm" /> Loading scenes from Govee… (only the first time)
       </p>
     );
   }
