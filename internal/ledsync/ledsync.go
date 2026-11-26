@@ -73,6 +73,7 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 	frame := make([]govee.RGB, layout.Segments)
 	var sent []govee.RGB // last frame actually transmitted
 	var lastSend time.Time
+	lastBegin := time.Now() // last time streaming mode was asserted
 	ticker := time.NewTicker(time.Second / time.Duration(fps))
 	defer ticker.Stop()
 
@@ -83,17 +84,20 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 		case now := <-ticker.C:
 			src.Render(frame, layout)
 
-			unchanged := sent != nil && !changed(frame, sent, opts.DeltaThreshold)
-			keepAliveDue := now.Sub(lastSend) >= keepAlive
-			if unchanged && !keepAliveDue {
-				continue // nothing changed and not yet due for a refresh
-			}
-			if unchanged {
-				// Idle refresh: re-assert streaming mode in case the device
-				// timed out of it during the quiet stretch.
+			// Re-assert streaming mode on its own clock, changing frames or
+			// not: something else can switch it off mid-stream (a blink from
+			// the GUI ends with streaming off) and frames alone don't bring
+			// it back.
+			if now.Sub(lastBegin) >= keepAlive {
 				if err := target.BeginStream(); err != nil {
 					return err
 				}
+				lastBegin = now
+			}
+
+			unchanged := sent != nil && !changed(frame, sent, opts.DeltaThreshold)
+			if unchanged && now.Sub(lastSend) < keepAlive {
+				continue // nothing changed and not yet due for an idle refresh
 			}
 			if err := target.SetSegments(frame); err != nil {
 				return err
