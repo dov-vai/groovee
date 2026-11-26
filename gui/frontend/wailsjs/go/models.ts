@@ -314,3 +314,24 @@ export namespace govee {
 
 }
 
+export namespace main {
+	
+	export class Product {
+	    model: string;
+	    name: string;
+	    kind: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Product(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.model = source["model"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	    }
+	}
+
+}
+

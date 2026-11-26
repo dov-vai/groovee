@@ -9,11 +9,12 @@
 
 import * as App from "../wailsjs/go/main/App";
 import { config } from "../wailsjs/go/models";
-import type { audio, govee } from "../wailsjs/go/models";
+import type { audio, govee, main } from "../wailsjs/go/models";
 import type { AppConfig, Edge, Mode, OnExit, OnLock } from "./config";
 
 export type Device = govee.Device;
 export type AudioSource = audio.Source;
+export type Product = main.Product;
 
 export const loadConfig = async (): Promise<AppConfig> => normalize(await App.GetConfig());
 export const loadDefaults = async (): Promise<AppConfig> => normalize(await App.Defaults());
@@ -25,6 +26,34 @@ export const discover = App.Discover;
 export const audioSources = App.AudioSources;
 export const getBrightness = App.DeviceBrightness;
 export const setBrightness = App.SetBrightness;
+
+// Models are matched the way the Go catalog matches them.
+const modelKey = (model: string) => model.trim().toUpperCase();
+
+// The catalog can't change while the window is open, so it's fetched once and
+// shared by every component that labels a device.
+let products: Promise<Map<string, Product>> | undefined;
+
+export function loadProducts(): Promise<Map<string, Product>> {
+  products ??= App.Products().then((list) => new Map(list.map((p) => [modelKey(p.model), p])));
+  return products;
+}
+
+export const productFor = (all: Map<string, Product>, model: string) => all.get(modelKey(model));
+
+// One request per model per window: a device appears in the list and the header
+// at once, and both should share the download. "" means no picture.
+const images = new Map<string, Promise<string>>();
+
+export function deviceImage(model: string): Promise<string> {
+  const key = modelKey(model);
+  let img = images.get(key);
+  if (!img) {
+    img = App.DeviceImage(key).catch(() => "");
+    images.set(key, img);
+  }
+  return img;
+}
 
 // normalize fills in what an older or partial config file may be missing, so the
 // components can treat every field as present.

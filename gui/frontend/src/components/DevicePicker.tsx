@@ -1,6 +1,7 @@
-import { ArrowsClockwiseIcon, CaretDownIcon, LightbulbIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { Button, Popover, Separator, Spinner } from "@heroui/react";
 import type { DeviceConfig } from "../config";
+import { DeviceIcon, useProduct } from "./DeviceIcon";
 import { DeviceList, type Discovery } from "./DeviceList";
 import { ManualAddress } from "./ManualAddress";
 import { SectionHeading } from "./ui";
@@ -22,14 +23,15 @@ export function DevicePicker({
   onManualChange: (device: DeviceConfig) => void;
   onRescan: () => void;
 }) {
+  const product = useProduct(device.model);
   return (
     <Popover>
       <Popover.Trigger>
         <Button size="sm" variant="outline">
-          <LightbulbIcon className="text-accent" />
+          <DeviceIcon className="text-accent" model={device.model} product={product} size="sm" />
           {/* Just the name here — the address is plumbing, and the popover
               spells it out the moment anyone needs to tell two bars apart. */}
-          <span className="font-medium">{device.model || "Govee device"}</span>
+          <span className="font-medium">{product?.name || device.model || "Govee device"}</span>
           <CaretDownIcon size="0.85em" />
         </Button>
       </Popover.Trigger>

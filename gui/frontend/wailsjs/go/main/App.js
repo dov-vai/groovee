@@ -18,12 +18,20 @@ export function DeviceBrightness(arg1) {
   return window['go']['main']['App']['DeviceBrightness'](arg1);
 }
 
+export function DeviceImage(arg1) {
+  return window['go']['main']['App']['DeviceImage'](arg1);
+}
+
 export function Discover() {
   return window['go']['main']['App']['Discover']();
 }
 
 export function GetConfig() {
   return window['go']['main']['App']['GetConfig']();
+}
+
+export function Products() {
+  return window['go']['main']['App']['Products']();
 }
 
 export function Quit() {

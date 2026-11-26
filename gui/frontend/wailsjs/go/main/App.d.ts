@@ -3,6 +3,7 @@
 import {audio} from '../models';
 import {config} from '../models';
 import {govee} from '../models';
+import {main} from '../models';
 
 export function AudioSources():Promise<Array<audio.Source>>;
 
@@ -12,9 +13,13 @@ export function Defaults():Promise<config.Config>;
 
 export function DeviceBrightness(arg1:string):Promise<number>;
 
+export function DeviceImage(arg1:string):Promise<string>;
+
 export function Discover():Promise<Array<govee.Device>>;
 
 export function GetConfig():Promise<config.Config>;
+
+export function Products():Promise<Array<main.Product>>;
 
 export function Quit():Promise<void>;
 
