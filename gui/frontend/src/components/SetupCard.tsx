@@ -68,6 +68,10 @@ export function SetupCard({
   const pointer = useRef({ x: 0, y: 0 });
   // Set when a drag ends, so the release doesn't also open the piece's menu.
   const justDragged = useRef(false);
+  // Which piece's menu is open. It lives here, not in the piece, because
+  // choosing another Side moves the piece into another slot, which rebuilds it:
+  // a menu kept inside the piece would close and drop keyboard focus.
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   // The pieces follow the model and the layout override as edited.
   const layoutKey = JSON.stringify(layout ?? null);
@@ -169,7 +173,11 @@ export function SetupCard({
                       piece={piece}
                       placement={placements[i]}
                       product={product}
-                      suppressOpen={() => justDragged.current}
+                      isOpen={openIndex === i}
+                      onOpenChange={(open) => {
+                        if (open && justDragged.current) return;
+                        setOpenIndex((cur) => (open ? i : cur === i ? null : cur));
+                      }}
                       onPointerDown={(e) => startPress(i, e)}
                     >
                       <PieceMenu
@@ -235,7 +243,8 @@ function PieceButton({
   piece,
   placement,
   isDragged,
-  suppressOpen,
+  isOpen,
+  onOpenChange,
   onPointerDown,
   children,
 }: {
@@ -244,14 +253,13 @@ function PieceButton({
   piece: PieceInfo;
   placement: Placement;
   isDragged: boolean;
-  /** True right after a drag, whose release must not also open the menu. */
-  suppressOpen: () => boolean;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
   onPointerDown: (e: React.PointerEvent) => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <Popover isOpen={open} onOpenChange={(o) => setOpen(o && !suppressOpen())}>
+    <Popover isOpen={isOpen} onOpenChange={onOpenChange}>
       <Popover.Trigger
         aria-label={`${piece.name} settings`}
         className={cx(
