@@ -47,7 +47,25 @@ type Options struct {
 	// mode so the device never silently reverts (and recovers if it did).
 	// 0 uses DefaultKeepAlive.
 	KeepAlive time.Duration
+
+	// Updates, when set, delivers changes to a running stream (see Update), so
+	// settings can change without tearing streaming mode down and back up.
+	Updates <-chan Update
 }
+
+// State is what a running stream renders: the Source, the layout it renders
+// into, and the frame rate. It starts as Run's src, the target's layout and
+// Options.FPS.
+type State struct {
+	Source Source
+	Layout govee.Layout
+	FPS    int // non-positive uses DefaultFPS
+}
+
+// Update changes a running stream's State. It runs on the runner's goroutine,
+// between frames — the same goroutine that calls Render — so it may modify the
+// Source, or anything only the Source reads, without locking.
+type Update func(*State)
 
 // Run streams frames from src to target until ctx is cancelled.
 //
@@ -55,34 +73,40 @@ type Options struct {
 // return, so callers just cancel ctx to stop cleanly. With a DeltaThreshold,
 // frames that barely change are computed but not transmitted.
 func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options) error {
-	fps := opts.FPS
-	if fps <= 0 {
-		fps = DefaultFPS
-	}
 	keepAlive := opts.KeepAlive
 	if keepAlive <= 0 {
 		keepAlive = DefaultKeepAlive
 	}
-	layout := layoutOf(target)
+	st := State{Source: src, Layout: layoutOf(target), FPS: opts.FPS}
 
 	if err := target.BeginStream(); err != nil {
 		return err
 	}
 	defer target.EndStream()
 
-	frame := make([]govee.RGB, layout.Segments)
+	frame := make([]govee.RGB, st.Layout.Segments)
 	var sent []govee.RGB // last frame actually transmitted
 	var lastSend time.Time
 	lastBegin := time.Now() // last time streaming mode was asserted
-	ticker := time.NewTicker(time.Second / time.Duration(fps))
+	ticker := time.NewTicker(interval(st.FPS))
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case update := <-opts.Updates: // a nil channel never delivers
+			prev := st
+			update(&st)
+			if st.FPS != prev.FPS {
+				ticker.Reset(interval(st.FPS))
+			}
+			if st.Layout.Segments != len(frame) {
+				frame = make([]govee.RGB, st.Layout.Segments)
+				sent = nil // nothing comparable was sent; send the next frame
+			}
 		case now := <-ticker.C:
-			src.Render(frame, layout)
+			st.Source.Render(frame, st.Layout)
 
 			// Re-assert streaming mode on its own clock, changing frames or
 			// not: something else can switch it off mid-stream (a blink from
@@ -109,6 +133,15 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 			lastSend = now
 		}
 	}
+}
+
+// interval is the time between frames at fps, using DefaultFPS when fps is
+// non-positive.
+func interval(fps int) time.Duration {
+	if fps <= 0 {
+		fps = DefaultFPS
+	}
+	return time.Second / time.Duration(fps)
 }
 
 // changed reports whether any channel of any segment differs from prev by more
