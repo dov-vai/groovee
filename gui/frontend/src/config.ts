@@ -5,7 +5,12 @@
 // ({...cfg.video, fps}) and every optional field the Go side may omit is filled
 // in once, at the api.ts boundary, rather than guarded at every use site.
 
-export type Mode = "off" | "video" | "audio" | "scene";
+/** Effects the device plays by itself, picked on the Device tab. */
+export type DeviceMode = "scene" | "music" | "color" | "diy";
+export type Mode = "off" | "video" | "audio" | DeviceMode;
+
+export const isDeviceMode = (m: Mode): m is DeviceMode =>
+  m === "scene" || m === "music" || m === "color" || m === "diy";
 export type OnLock = "off" | "keepAudio" | "ignore";
 export type OnExit = "off" | "ignore";
 
@@ -109,6 +114,8 @@ export interface LayoutConfig {
 export interface AppConfig {
   device: DeviceConfig;
   mode: Mode;
+  /** The device effect last picked, which the tray's Device item plays. */
+  deviceMode?: DeviceMode;
   video: VideoConfig;
   audio: AudioConfig;
   session: SessionConfig;

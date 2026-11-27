@@ -51,3 +51,32 @@ func TestValidateSceneMode(t *testing.T) {
 		t.Error("scene with broken param validated, want an error")
 	}
 }
+
+// Files from before the Device tab play a scene with no deviceMode; the scene
+// is the device effect they last picked.
+func TestLoadBackfillsDeviceMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	data := `{"mode":"scene","device":{"ip":"1.2.3.4"},"scene":{"name":"Fire","code":2440,"param":""}}`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFrom(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.DeviceMode != "scene" {
+		t.Errorf("DeviceMode = %q, want scene", cfg.DeviceMode)
+	}
+}
+
+func TestValidateDeviceMode(t *testing.T) {
+	cfg := Default()
+	cfg.DeviceMode = "bogus"
+	if err := cfg.Validate(); err == nil {
+		t.Error("deviceMode bogus validated, want an error")
+	}
+	cfg.DeviceMode = "scene"
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("deviceMode scene: %v", err)
+	}
+}

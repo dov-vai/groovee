@@ -194,6 +194,19 @@ func TestShouldRunSceneOnLock(t *testing.T) {
 	}
 }
 
+// Every device effect plays on the device itself, so keepAudio keeps it like
+// a scene.
+func TestShouldRunDeviceEffectsOnLock(t *testing.T) {
+	cfg := config.Default()
+	cfg.Session.OnLock = config.OnLockKeepAudio
+	for _, mode := range []string{"music", "color", "diy"} {
+		cfg.Mode = mode
+		if !shouldRun(cfg, true, false) {
+			t.Errorf("%s with keepAudio stopped on lock, want it kept", mode)
+		}
+	}
+}
+
 // Daemons in these tests must never take the real daemon's socket: give the
 // whole package its own runtime directory.
 func TestMain(m *testing.M) {
@@ -377,5 +390,55 @@ func TestOnBrightnessReportsTheKnownLevel(t *testing.T) {
 	d.OnBrightness(func(p int) { got = p })
 	if got != 40 {
 		t.Errorf("registering got %d, want the known 40", got)
+	}
+}
+
+// startIdle runs a daemon on cfg with an idle pipeline, returning it and a
+// stop func.
+func startIdle(t *testing.T, cfg config.Config) (*Daemon, *atomic.Int32, func()) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	starts := new(atomic.Int32)
+	d := New()
+	d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
+		return idlePipeline{app.New(cfg, hooks), starts}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() { runErr <- d.Run(ctx) }()
+	waitMode(t, d, cfg.Mode)
+	return d, starts, func() {
+		cancel()
+		<-runErr
+	}
+}
+
+// The tray's Device item plays the device effect last picked.
+func TestResumeDevice(t *testing.T) {
+	cfg := config.Default()
+	cfg.Device.IP = "127.0.0.1"
+	cfg.DeviceMode = "scene"
+	cfg.Scene = &config.Scene{Name: "Fire", Code: 2440}
+	d, _, stop := startIdle(t, cfg)
+	defer stop()
+	if err := d.ResumeDevice(); err != nil {
+		t.Fatalf("ResumeDevice: %v", err)
+	}
+	waitMode(t, d, "scene")
+}
+
+func TestResumeDeviceWithoutPick(t *testing.T) {
+	cfg := config.Default()
+	cfg.Device.IP = "127.0.0.1"
+	d, _, stop := startIdle(t, cfg)
+	defer stop()
+	if err := d.ResumeDevice(); err == nil {
+		t.Error("ResumeDevice with nothing picked succeeded, want an error")
+	}
+	if m := d.CurrentMode(); m != "off" {
+		t.Errorf("mode %q, want it left off", m)
 	}
 }

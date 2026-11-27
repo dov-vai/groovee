@@ -274,6 +274,25 @@ func (d *Daemon) SetMode(mode string) error {
 	return nil
 }
 
+// ResumeDevice plays the device effect last picked on the Device tab again
+// (the tray's Device item). Configs from before the tab only know a scene.
+func (d *Daemon) ResumeDevice() error {
+	cfg, err := config.Load()
+	if err != nil {
+		d.mu.Lock()
+		cfg = d.applied
+		d.mu.Unlock()
+	}
+	mode := cfg.DeviceMode
+	if mode == "" && cfg.Scene != nil {
+		mode = "scene"
+	}
+	if mode == "" {
+		return errors.New("no device effect picked yet")
+	}
+	return d.SetMode(mode)
+}
+
 // SetBrightness sends a one-off brightness change (0-100) to the configured
 // device. Brightness is deliberately not a config field — the device persists
 // its own — so this touches neither the config file nor the running pipeline.
@@ -624,9 +643,9 @@ func shouldRun(cfg config.Config, locked, sleeping bool) bool {
 		return true
 	case config.OnLockKeepAudio:
 		// Video can't survive a lock either way: the compositor tears the screen
-		// cast down, so there'd be nothing left to mirror. A scene plays on the
-		// device itself, so it stays like audio does.
-		return cfg.Mode == "audio" || cfg.Mode == "scene"
+		// cast down, so there'd be nothing left to mirror. Device effects play
+		// on the device itself, so they stay like audio does.
+		return cfg.Mode == "audio" || config.IsDeviceMode(cfg.Mode)
 	default: // config.OnLockOff
 		return false
 	}

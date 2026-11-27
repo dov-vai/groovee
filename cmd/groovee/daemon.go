@@ -13,6 +13,7 @@ import (
 
 	"fyne.io/systray"
 	"github.com/dov-vai/groovee/assets"
+	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/daemon"
 )
 
@@ -66,7 +67,7 @@ func onTrayReady(d *daemon.Daemon) {
 	// declared as checkable.
 	mVideo := systray.AddMenuItemCheckbox("Video sync", "Mirror monitor edges onto the bars", false)
 	mAudio := systray.AddMenuItemCheckbox("Audio sync", "React to system audio", false)
-	mScene := systray.AddMenuItemCheckbox("Scene", "Play the scene last picked in the configuration window", false)
+	mDevice := systray.AddMenuItemCheckbox("Device", "Play the effect last picked on the Device tab", false)
 	mOff := systray.AddMenuItemCheckbox("Off", "Stop syncing", false)
 	systray.AddSeparator()
 	addBrightnessMenu(d)
@@ -85,8 +86,8 @@ func onTrayReady(d *daemon.Daemon) {
 		}
 		check(mVideo, mode == "video")
 		check(mAudio, mode == "audio")
-		check(mScene, mode == "scene")
-		check(mOff, mode != "video" && mode != "audio" && mode != "scene")
+		check(mDevice, config.IsDeviceMode(mode))
+		check(mOff, mode == "off")
 	}
 	d.OnModeChange(sync)
 
@@ -108,8 +109,12 @@ func onTrayReady(d *daemon.Daemon) {
 				setMode("video")
 			case <-mAudio.ClickedCh:
 				setMode("audio")
-			case <-mScene.ClickedCh:
-				setMode("scene") // fails, and says so in the log, if no scene was ever picked
+			case <-mDevice.ClickedCh:
+				// Fails, and says so in the log, if nothing was ever picked.
+				if err := d.ResumeDevice(); err != nil {
+					log.Printf("playing the device effect: %v", err)
+				}
+				sync(d.CurrentMode())
 			case <-mOff.ClickedCh:
 				setMode("off")
 			case <-mQuit.ClickedCh:

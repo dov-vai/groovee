@@ -16,13 +16,26 @@ import (
 
 // Config is the whole configuration document.
 type Config struct {
-	Device  Device        `json:"device"`
-	Mode    string        `json:"mode"` // "off" | "video" | "audio" | "scene"
-	Video   Video         `json:"video"`
-	Audio   Audio         `json:"audio"`
-	Session Session       `json:"session"`
-	Layout  *LayoutConfig `json:"layout,omitempty"` // optional geometry override
-	Scene   *Scene        `json:"scene,omitempty"`  // the built-in scene "scene" mode plays
+	Device Device `json:"device"`
+	Mode   string `json:"mode"` // "off" | "video" | "audio" | a device mode (IsDeviceMode)
+	// DeviceMode is the device effect last picked on the Device tab, which
+	// the tray's Device item plays again; "" until one is picked.
+	DeviceMode string        `json:"deviceMode,omitempty"`
+	Video      Video         `json:"video"`
+	Audio      Audio         `json:"audio"`
+	Session    Session       `json:"session"`
+	Layout     *LayoutConfig `json:"layout,omitempty"` // optional geometry override
+	Scene      *Scene        `json:"scene,omitempty"`  // the built-in scene "scene" mode plays
+}
+
+// IsDeviceMode reports whether mode is one the device plays by itself (the
+// Device tab's effects), as opposed to groovee streaming to it or nothing.
+func IsDeviceMode(mode string) bool {
+	switch mode {
+	case "scene", "music", "color", "diy":
+		return true
+	}
+	return false
 }
 
 // Scene is one of the device's built-in scenes, kept whole (not just its name)
@@ -212,6 +225,10 @@ func LoadFrom(path string) (Config, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Config{}, fmt.Errorf("parsing %s: %w", path, err)
 	}
+	// Files from before the Device tab: the effect playing is the one picked.
+	if cfg.DeviceMode == "" && IsDeviceMode(cfg.Mode) {
+		cfg.DeviceMode = cfg.Mode
+	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -264,6 +281,9 @@ func (c Config) Validate() error {
 	case "off", "video", "audio", "scene":
 	default:
 		return fmt.Errorf("unknown mode %q", c.Mode)
+	}
+	if c.DeviceMode != "" && !IsDeviceMode(c.DeviceMode) {
+		return fmt.Errorf("unknown deviceMode %q", c.DeviceMode)
 	}
 	if c.Mode == "scene" && c.Scene == nil {
 		return fmt.Errorf("mode %q needs a scene", c.Mode)

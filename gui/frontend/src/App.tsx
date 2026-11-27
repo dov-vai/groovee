@@ -255,7 +255,7 @@ export default function App() {
             onVideoChange={(p) => patch("video", p)}
             onScenePick={async (scene) => {
               // Played at once: written now rather than after the usual pause.
-              const next: AppConfig = { ...cfg, mode: "scene", scene };
+              const next: AppConfig = { ...cfg, mode: "scene", deviceMode: "scene", scene };
               setCfg(next);
               await autoSave.flush(next);
             }}

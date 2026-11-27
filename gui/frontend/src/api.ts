@@ -13,6 +13,7 @@ import { config } from "../wailsjs/go/models";
 import type { audio, govee, main, scenes as sceneModels } from "../wailsjs/go/models";
 import type {
   AppConfig,
+  DeviceMode,
   LayoutConfig,
   Mode,
   OnExit,
@@ -157,6 +158,7 @@ function normalize(c: config.Config): AppConfig {
       })),
     },
     mode: (c.mode as Mode) || "off",
+    deviceMode: (c.deviceMode as DeviceMode) || undefined,
     video: { ...c.video },
     audio: {
       ...c.audio,

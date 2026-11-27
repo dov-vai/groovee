@@ -265,6 +265,7 @@ export namespace config {
 	export class Config {
 	    device: Device;
 	    mode: string;
+	    deviceMode?: string;
 	    video: Video;
 	    audio: Audio;
 	    session: Session;
@@ -279,6 +280,7 @@ export namespace config {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.device = this.convertValues(source["device"], Device);
 	        this.mode = source["mode"];
+	        this.deviceMode = source["deviceMode"];
 	        this.video = this.convertValues(source["video"], Video);
 	        this.audio = this.convertValues(source["audio"], Audio);
 	        this.session = this.convertValues(source["session"], Session);
