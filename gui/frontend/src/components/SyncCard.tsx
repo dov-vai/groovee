@@ -44,39 +44,48 @@ export function SyncCard({
     // app changed it meanwhile). Nothing picked yet: off.
     onModeChange(next === "device" ? (cfg.deviceMode ?? "off") : next);
   };
+  // Folder tabs: the three sit on top of the card and the selected one is
+  // the card's own colour, joined to it, so the card reads as that tab's
+  // page. The tab bars inside it (effects, scene categories) stay ordinary
+  // segmented tabs, so the two levels don't look alike.
   return (
-    <Card className="mb-3.5 p-4">
-      <Tabs selectedKey={tab} onSelectionChange={(k) => select(k as CardTab)}>
-        {/* No Tabs.ListContainer: it exists to scroll an overflowing tab list
-            and always renders its two chevrons, which read as "there are more
-            tabs" — there are exactly three, and they always fit. */}
-        <Tabs.List aria-label="What drives the lights" className="grid grid-cols-3">
-          <ModeTab icon={<MonitorIcon size="1.4em" />} id="video" name="Video" />
-          <ModeTab icon={<WaveformIcon size="1.4em" />} id="audio" name="Audio" />
-          <ModeTab icon={<LightbulbIcon size="1.4em" />} id="device" name="Device" />
-        </Tabs.List>
+    <Tabs className="mb-3.5 gap-0" selectedKey={tab} onSelectionChange={(k) => select(k as CardTab)}>
+      {/* No Tabs.ListContainer: it exists to scroll an overflowing tab list
+          and always renders its two chevrons, which read as "there are more
+          tabs" — there are exactly three, and they always fit. */}
+      {/* p-0: HeroUI pads a tab list 4 px all round, which would leave a gap
+          under the tabs and inset them from the card's edges. */}
+      <Tabs.List aria-label="What drives the lights" className="grid w-full grid-cols-3 gap-1 p-0">
+        <ModeTab icon={<MonitorIcon size="1.4em" />} id="video" name="Video" />
+        <ModeTab icon={<WaveformIcon size="1.4em" />} id="audio" name="Audio" />
+        <ModeTab icon={<LightbulbIcon size="1.4em" />} id="device" name="Device" />
+      </Tabs.List>
 
-        <Tabs.Panel className="pt-4" id="video">
+      {/* Square on top, where the tabs meet it. */}
+      <Card className="rounded-t-none p-4">
+        <Tabs.Panel id="video">
           <VideoPanel video={cfg.video} onChange={onVideoChange} />
         </Tabs.Panel>
-        <Tabs.Panel className="pt-4" id="audio">
+        <Tabs.Panel id="audio">
           <AudioPanel audio={cfg.audio} onChange={onAudioChange} />
         </Tabs.Panel>
-        <Tabs.Panel className="pt-4" id="device">
+        <Tabs.Panel id="device">
           <DevicePanel cfg={cfg} onEffectChange={onEffectChange} onScenePick={onScenePick} />
         </Tabs.Panel>
-      </Tabs>
-    </Card>
+      </Card>
+    </Tabs>
   );
 }
 
-// Icon beside the label, not above it: stacked, the pair overflows the h-8
-// HeroUI fixes a tab at and can't centre in it. A row fits, so the base tab
-// styles do the whole job and this only adds the gap.
+// A folder tab: rounded on top only, the card's colour when selected, a
+// dimmer shade of it otherwise. No Tabs.Indicator: the sliding pill is what
+// the inner, segmented tab bars use.
 const ModeTab = ({ id, name, icon }: { id: CardTab; name: string; icon: React.ReactNode }) => (
-  <Tabs.Tab className="gap-2 text-xs font-semibold" id={id}>
+  <Tabs.Tab
+    className="h-10 gap-2 rounded-t-2xl rounded-b-none bg-surface/40 text-xs font-semibold hover:bg-surface/70 data-[selected=true]:bg-surface"
+    id={id}
+  >
     {icon}
     {name}
-    <Tabs.Indicator />
   </Tabs.Tab>
 );
