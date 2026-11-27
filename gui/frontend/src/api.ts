@@ -8,6 +8,7 @@
 // expects.
 
 import * as App from "../wailsjs/go/main/App";
+import { EventsOn } from "../wailsjs/runtime/runtime";
 import { config } from "../wailsjs/go/models";
 import type { audio, govee, main, scenes as sceneModels } from "../wailsjs/go/models";
 import type {
@@ -26,6 +27,11 @@ export type AudioSource = audio.Source;
 export type Product = main.Product;
 
 export const loadConfig = async (): Promise<AppConfig> => normalize(await App.GetConfig());
+
+/** Calls back with the config whenever it changes outside this window (the
+ *  tray, the daemon, a hand edit); returns the unsubscribe. */
+export const onConfigChanged = (cb: (cfg: AppConfig) => void) =>
+  EventsOn("config-changed", (c: config.Config) => cb(normalize(c)));
 export const loadDefaults = async (): Promise<AppConfig> => normalize(await App.Defaults());
 export const saveConfig = (cfg: AppConfig): Promise<void> =>
   App.SaveConfig(config.Config.createFrom(cfg));

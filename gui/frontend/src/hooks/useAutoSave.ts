@@ -20,6 +20,9 @@ export interface AutoSave<T> {
   status: SaveStatus;
   /** Writes value (the latest one by default) now instead of waiting. */
   flush: (value?: T) => Promise<void>;
+  /** Marks value as already on disk (it came from there), so it isn't written
+   *  back; drops any pending write it replaces. Call before showing it. */
+  adopt: (value: T) => void;
 }
 
 /** save writes one value and reports whether it landed; it shows its own errors. */
@@ -69,5 +72,10 @@ export function useAutoSave<T>(value: T | null, save: (v: T) => Promise<boolean>
     [write],
   );
 
-  return { status, flush };
+  const adopt = useCallback((v: T) => {
+    clearTimeout(timer.current);
+    written.current = v;
+  }, []);
+
+  return { status, flush, adopt };
 }

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/dov-vai/groovee/internal/audio"
@@ -16,11 +19,47 @@ import (
 // hand-typed IP or model.
 type App struct {
 	ctx context.Context
+
+	mu sync.Mutex
+	// written is the config file's content as this window last saved it, so
+	// the watcher can tell its own saves from changes made elsewhere (the tray,
+	// the daemon storing the monitor token, a hand edit).
+	written []byte
 }
 
 func NewApp() *App { return &App{} }
 
-func (a *App) startup(ctx context.Context) { a.ctx = ctx }
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	if path, err := config.Path(); err == nil {
+		go config.Watch(ctx, path, a.configFileChanged)
+	}
+}
+
+// configFileChanged tells the frontend about a config change made outside this
+// window, so its next auto-save doesn't put the old values back. Its own saves
+// are recognized by their content and not reported.
+func (a *App) configFileChanged() {
+	path, err := config.Path()
+	if err != nil {
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	a.mu.Lock()
+	own := bytes.Equal(data, a.written)
+	a.mu.Unlock()
+	if own {
+		return
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return // half-written or invalid: the next change will say more
+	}
+	wruntime.EventsEmit(a.ctx, "config-changed", cfg)
+}
 
 // GetConfig returns the current config, or defaults if none is saved yet.
 func (a *App) GetConfig() config.Config {
@@ -41,7 +80,18 @@ func (a *App) SaveConfig(cfg config.Config) error {
 	if cur, err := config.Load(); err == nil {
 		cfg.Video.RestoreToken = cur.Video.RestoreToken
 	}
-	return config.Save(cfg)
+	if err := config.Save(cfg); err != nil {
+		return err
+	}
+	// Remember exactly what landed, for configFileChanged.
+	if path, err := config.Path(); err == nil {
+		if data, err := os.ReadFile(path); err == nil {
+			a.mu.Lock()
+			a.written = data
+			a.mu.Unlock()
+		}
+	}
+	return nil
 }
 
 // ClearRestoreToken forgets the remembered monitor. The daemon sees the empty

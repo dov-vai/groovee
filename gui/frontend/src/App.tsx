@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SunIcon } from "@phosphor-icons/react";
 import { Alert, Card, Spinner } from "@heroui/react";
-import { loadConfig, saveConfig, type Device } from "./api";
+import { loadConfig, onConfigChanged, saveConfig, type Device } from "./api";
 import type { AppConfig, DeviceAddress, DeviceConfig, LayoutConfig, Mode } from "./config";
 import { useAutoSave } from "./hooks/useAutoSave";
 import { useBrightness } from "./hooks/useBrightness";
@@ -135,6 +135,18 @@ export default function App() {
   }, []);
   const autoSave = useAutoSave(cfg, save);
   const saveNow = useCallback(() => void autoSave.flush(), [autoSave.flush]);
+
+  // Someone else changed the file (the tray switched mode, the daemon stored the
+  // monitor token): show their version, or our next auto-save would undo it.
+  // An edit of ours still waiting to be written is dropped in favor of theirs.
+  useEffect(
+    () =>
+      onConfigChanged((next) => {
+        autoSave.adopt(next);
+        setCfg(next);
+      }),
+    [autoSave.adopt],
+  );
 
   const discovery = { devices, error: scanError, scanning };
   const deviceProps = cfg && {
