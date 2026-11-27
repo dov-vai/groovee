@@ -145,7 +145,7 @@ export function SetupCard({
         <div
           aria-hidden
           // Drawn in the theme's own accent, so the screen changes with the theme.
-          className="col-start-2 row-start-2 h-[6.2rem] rounded-md border-2 border-border bg-linear-to-br from-accent/45 via-accent/15 to-surface-secondary"
+          className="col-start-2 row-start-2 h-[6.2rem] rounded-md border-2 border-border bg-linear-to-br from-accent via-accent/70 to-accent/40"
         />
         {SLOTS.map(({ side, area }) => {
           // An empty slot above or below stays small but never changes size:
