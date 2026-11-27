@@ -1,7 +1,19 @@
-import { SparkleIcon } from "@phosphor-icons/react";
+import { MusicNotesIcon, SparkleIcon } from "@phosphor-icons/react";
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { type ReactNode, useState } from "react";
-import { type AppConfig, type DeviceMode, isDeviceMode, type SceneConfig } from "../config";
+import { type ReactNode, useEffect, useState } from "react";
+import { features as loadFeatures, pieces as loadPieces } from "../api";
+import {
+  type AppConfig,
+  type DeviceMode,
+  type EffectChange,
+  type Features,
+  isDeviceMode,
+  type PieceInfo,
+  resolvePlacements,
+  type SceneConfig,
+  type Side,
+} from "../config";
+import { MusicPanel } from "./MusicPanel";
 import { ScenePanel } from "./ScenePanel";
 
 // The Device tab: effects the lights play by themselves, with groovee only
@@ -16,21 +28,68 @@ interface SubTab {
   panel: ReactNode;
 }
 
+/** A piece that can be given its own color, named by where it sits ("Left ·
+ *  Bar 1"), never by the device's own numbering. */
+export interface LabelledPiece {
+  index: number;
+  label: string;
+}
+
+const SIDE_LABEL: Record<Side, string> = { left: "Left", above: "Top", below: "Bottom", right: "Right" };
+
+const NO_FEATURES: Features = { musicPresets: [] };
+
 export function DevicePanel({
   cfg,
   onScenePick,
+  onEffectChange,
 }: {
   cfg: AppConfig;
   onScenePick: (scene: SceneConfig) => Promise<void>;
+  onEffectChange: EffectChange;
 }) {
+  const { model } = cfg.device;
+  const [features, setFeatures] = useState<Features>(NO_FEATURES);
+  const [pieces, setPieces] = useState<PieceInfo[]>([]);
+  useEffect(() => {
+    let live = true;
+    void loadFeatures(model).then((f) => live && setFeatures(f), () => {});
+    void loadPieces(model, cfg.layout).then((p) => live && setPieces(p), () => {});
+    return () => {
+      live = false;
+    };
+  }, [model, cfg.layout]);
+
+  const placements = resolvePlacements(pieces, cfg.device.placement);
+  const colorPieces: LabelledPiece[] = pieces
+    .map((p, index) => ({ p, index }))
+    .filter(({ p }) => p.canSwitch)
+    .map(({ p, index }) => ({ index, label: `${SIDE_LABEL[placements[index].side]} · ${p.name}` }));
+
   const subTabs: SubTab[] = [
     {
       id: "scene",
       name: "Scenes",
       icon: <SparkleIcon />,
-      panel: <ScenePanel active={cfg.scene} model={cfg.device.model} onPick={onScenePick} />,
+      panel: <ScenePanel active={cfg.scene} model={model} onPick={onScenePick} />,
     },
   ];
+  if (features.musicPresets.length > 0) {
+    subTabs.push({
+      id: "music",
+      name: "Music",
+      icon: <MusicNotesIcon />,
+      panel: (
+        <MusicPanel
+          music={cfg.music}
+          pieces={colorPieces}
+          playing={cfg.mode === "music"}
+          presets={features.musicPresets}
+          onChange={(patch, now) => onEffectChange("music", patch, now)}
+        />
+      ),
+    });
+  }
 
   // Opens on what's playing, else on what was last picked.
   const initial = isDeviceMode(cfg.mode) ? cfg.mode : (cfg.deviceMode ?? "scene");
@@ -39,7 +98,7 @@ export function DevicePanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-muted">{playing(cfg)}</p>
+      <p className="text-xs text-muted">{playing(cfg, features)}</p>
       {subTabs.length > 1 && (
         <ToggleButtonGroup
           disallowEmptySelection
@@ -68,10 +127,14 @@ export function DevicePanel({
 }
 
 /** One line on what the lights are playing. */
-function playing(cfg: AppConfig): string {
+function playing(cfg: AppConfig, features: Features): string {
   switch (cfg.mode) {
     case "scene":
       return `Playing: ${cfg.scene?.name ?? "a scene"}`;
+    case "music": {
+      const p = features.musicPresets.find((p) => p.name === cfg.music.preset);
+      return `Playing: Music · ${p?.label ?? cfg.music.preset}`;
+    }
     default:
       return "Nothing playing: the lights keep showing what they had. Pick something below.";
   }

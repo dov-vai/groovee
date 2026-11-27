@@ -14,6 +14,7 @@ import type { audio, govee, main, scenes as sceneModels } from "../wailsjs/go/mo
 import type {
   AppConfig,
   DeviceMode,
+  Features,
   LayoutConfig,
   Mode,
   OnExit,
@@ -105,6 +106,21 @@ export const audioSources = App.AudioSources;
 export const getBrightness = App.DeviceBrightness;
 export const setBrightness = App.SetBrightness;
 export const getPower = App.DeviceOn;
+
+/** The Govee app's default color list. */
+const RAINBOW = ["#ff0000", "#ff7f00", "#ffff00", "#00ff00", "#0000ff", "#00ffff", "#8b00ff"];
+
+export const features = async (model: string): Promise<Features> => {
+  const f = await App.Features(model);
+  return {
+    musicPresets: (f.musicPresets ?? []).map((p) => ({
+      name: p.name,
+      label: p.label,
+      colorList: !!p.colorList,
+      style: !!p.style,
+    })),
+  };
+};
 export const setPower = App.SetPower;
 
 /** Calls back whenever the daemon announces the device switched on or off;
@@ -180,5 +196,13 @@ function normalize(c: config.Config): AppConfig {
     },
     layout: c.layout && { segments: c.layout.segments, bars: c.layout.bars ?? [] },
     scene: c.scene && { name: c.scene.name, code: c.scene.code, param: c.scene.param ?? "" },
+    music: {
+      preset: c.music?.preset || "vivid",
+      sensitivity: c.music?.sensitivity ?? 50,
+      soft: !!c.music?.soft,
+      fixedColor: !!c.music?.fixedColor,
+      pieceColors: c.music?.pieceColors ?? [],
+      colors: c.music?.colors?.length ? c.music.colors : [...RAINBOW],
+    },
   };
 }

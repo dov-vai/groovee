@@ -127,7 +127,46 @@ export interface AppConfig {
   layout?: LayoutConfig;
   /** The built-in scene "scene" mode plays; absent until one is picked. */
   scene?: SceneConfig;
+  music: MusicConfig;
 }
+
+/** The device's own music mode (internal/config Music). */
+export interface MusicConfig {
+  preset: string;
+  /** 0-99 */
+  sensitivity: number;
+  /** Presets with a style: soft rather than dynamic. */
+  soft: boolean;
+  /** Each piece gets a fixed color (pieceColors, piece order) instead of the
+   *  device picking colors. Presets without a color list. */
+  fixedColor: boolean;
+  pieceColors: string[];
+  /** 1-8 colors the color-list presets cycle. */
+  colors: string[];
+}
+
+/** The config sections of the device effects you edit (rather than pick). */
+export type EffectKey = "music";
+export type EffectChange = <K extends EffectKey>(
+  key: K,
+  patch: Partial<AppConfig[K]>,
+  /** Write it now rather than after auto-save's pause (a pick, not a drag). */
+  playNow?: boolean,
+) => void;
+
+/** What a model plays by itself (internal/govee Features). */
+export interface Features {
+  musicPresets: MusicPreset[];
+}
+
+export interface MusicPreset {
+  name: string;
+  label: string;
+  colorList: boolean;
+  style: boolean;
+}
+
+export const MAX_COLORS = 8;
 
 /** A built-in scene, kept whole so the daemon can restore it offline. */
 export interface SceneConfig {

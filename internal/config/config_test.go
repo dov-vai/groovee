@@ -80,3 +80,29 @@ func TestValidateDeviceMode(t *testing.T) {
 		t.Errorf("deviceMode scene: %v", err)
 	}
 }
+
+func TestValidateMusic(t *testing.T) {
+	good := Default()
+	good.Mode = "music"
+	good.Device.IP = "192.168.1.200"
+	if err := good.Validate(); err != nil {
+		t.Fatalf("default music: %v", err)
+	}
+	bad := map[string]func(m *Music){
+		"unknown preset":  func(m *Music) { m.Preset = "disco" },
+		"sensitivity 100": func(m *Music) { m.Sensitivity = 100 },
+		"sensitivity -1":  func(m *Music) { m.Sensitivity = -1 },
+		"no colors":       func(m *Music) { m.Colors = nil },
+		"nine colors":     func(m *Music) { m.Colors = append(m.Colors, "#ffffff", "#ffffff") },
+		"bad color":       func(m *Music) { m.Colors[0] = "red" },
+		"bad piece color": func(m *Music) { m.PieceColors = []string{"#12345"} },
+	}
+	for name, mutate := range bad {
+		cfg := good
+		cfg.Music.Colors = append([]string(nil), good.Music.Colors...)
+		mutate(&cfg.Music)
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("%s validated, want an error", name)
+		}
+	}
+}

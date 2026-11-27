@@ -57,8 +57,9 @@ func classify(cur, next config.Config) change {
 		if !reflect.DeepEqual(a, b) || placementChanged(cur, next) {
 			return live
 		}
-	case "scene":
-		if !reflect.DeepEqual(cur.Scene, next.Scene) {
+	case "scene", "music":
+		// Sent once, so a change is sent again; placement doesn't matter.
+		if !reflect.DeepEqual(cur.DeviceEffect(), next.DeviceEffect()) {
 			return restart
 		}
 	}

@@ -126,6 +126,28 @@ export namespace config {
 	    }
 	}
 	
+	export class Music {
+	    preset: string;
+	    sensitivity: number;
+	    soft: boolean;
+	    fixedColor: boolean;
+	    pieceColors?: string[];
+	    colors: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Music(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.preset = source["preset"];
+	        this.sensitivity = source["sensitivity"];
+	        this.soft = source["soft"];
+	        this.fixedColor = source["fixedColor"];
+	        this.pieceColors = source["pieceColors"];
+	        this.colors = source["colors"];
+	    }
+	}
 	export class Scene {
 	    name: string;
 	    code: number;
@@ -273,6 +295,7 @@ export namespace config {
 	    session: Session;
 	    layout?: LayoutConfig;
 	    scene?: Scene;
+	    music: Music;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -288,6 +311,7 @@ export namespace config {
 	        this.session = this.convertValues(source["session"], Session);
 	        this.layout = this.convertValues(source["layout"], LayoutConfig);
 	        this.scene = this.convertValues(source["scene"], Scene);
+	        this.music = this.convertValues(source["music"], Music);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -308,6 +332,7 @@ export namespace config {
 		    return a;
 		}
 	}
+	
 	
 	
 	
@@ -336,6 +361,54 @@ export namespace govee {
 	        this.IP = source["IP"];
 	        this.Port = source["Port"];
 	    }
+	}
+	export class MusicPreset {
+	    name: string;
+	    label: string;
+	    colorList: boolean;
+	    style: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MusicPreset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.label = source["label"];
+	        this.colorList = source["colorList"];
+	        this.style = source["style"];
+	    }
+	}
+	export class Features {
+	    musicPresets: MusicPreset[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Features(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.musicPresets = this.convertValues(source["musicPresets"], MusicPreset);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

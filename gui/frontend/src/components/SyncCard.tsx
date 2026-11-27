@@ -1,6 +1,13 @@
 import { LightbulbIcon, MonitorIcon, WaveformIcon } from "@phosphor-icons/react";
 import { Card, Tabs } from "@heroui/react";
-import { type AppConfig, type AudioConfig, type Mode, type SceneConfig, type VideoConfig } from "../config";
+import {
+  type AppConfig,
+  type AudioConfig,
+  type EffectChange,
+  type Mode,
+  type SceneConfig,
+  type VideoConfig,
+} from "../config";
 import { AudioPanel } from "./AudioPanel";
 import { DevicePanel } from "./DevicePanel";
 import { VideoPanel } from "./VideoPanel";
@@ -19,12 +26,14 @@ export function SyncCard({
   onVideoChange,
   onAudioChange,
   onScenePick,
+  onEffectChange,
 }: {
   cfg: AppConfig;
   onModeChange: (m: Mode) => void;
   onVideoChange: (patch: Partial<VideoConfig>) => void;
   onAudioChange: (patch: Partial<AudioConfig>) => void;
   onScenePick: (scene: SceneConfig) => Promise<void>;
+  onEffectChange: EffectChange;
 }) {
   const tab: CardTab = cfg.mode === "video" || cfg.mode === "audio" ? cfg.mode : "device";
   const select = (next: CardTab) => {
@@ -52,7 +61,7 @@ export function SyncCard({
           <AudioPanel audio={cfg.audio} onChange={onAudioChange} />
         </Tabs.Panel>
         <Tabs.Panel className="pt-4" id="device">
-          <DevicePanel cfg={cfg} onScenePick={onScenePick} />
+          <DevicePanel cfg={cfg} onEffectChange={onEffectChange} onScenePick={onScenePick} />
         </Tabs.Panel>
       </Tabs>
     </Card>

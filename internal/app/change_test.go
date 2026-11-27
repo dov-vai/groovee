@@ -90,3 +90,22 @@ func TestClassify(t *testing.T) {
 func reverseFirst(c *config.Config) {
 	c.Device.Placement = []config.Placement{{Side: "left", Reversed: true}}
 }
+
+// A device effect is sent once, so any change to it is sent again; where the
+// pieces sit doesn't matter to it.
+func TestClassifyMusic(t *testing.T) {
+	cur := config.Default()
+	cur.Mode = "music"
+	cur.Device.IP = "192.168.1.200"
+
+	next := cur
+	next.Music.Sensitivity = 10
+	if got := classify(cur, next); got != restart {
+		t.Errorf("sensitivity changed: %v, want restart", got)
+	}
+	next = cur
+	next.Device.Placement = []config.Placement{{Side: "right"}}
+	if got := classify(cur, next); got != unaffected {
+		t.Errorf("placement changed: %v, want unaffected", got)
+	}
+}

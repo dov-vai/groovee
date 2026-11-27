@@ -274,6 +274,23 @@ export default function App() {
             onAudioChange={(p) => patch("audio", p)}
             onModeChange={(mode: Mode) => setCfg((c) => c && { ...c, mode })}
             onVideoChange={(p) => patch("video", p)}
+            onEffectChange={(key, values, playNow) => {
+              // Editing an effect plays it; a pick is written at once, a drag
+              // through auto-save's usual pause.
+              const play = (c: AppConfig): AppConfig => ({
+                ...c,
+                mode: key,
+                deviceMode: key,
+                [key]: { ...c[key], ...values },
+              });
+              if (playNow) {
+                const next = play(cfg);
+                setCfg(next);
+                void autoSave.flush(next);
+              } else {
+                setCfg((c) => c && play(c));
+              }
+            }}
             onScenePick={async (scene) => {
               // Played at once: written now rather than after the usual pause.
               const next: AppConfig = { ...cfg, mode: "scene", deviceMode: "scene", scene };

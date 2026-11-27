@@ -66,3 +66,9 @@ func (a *App) BlinkPiece(ip, model string, layout *config.LayoutConfig, piece in
 	defer c.Close()
 	return govee.BlinkSegments(c, l.Segments, segs)
 }
+
+// Features says what the model plays by itself beyond scenes, so the Device tab
+// shows only what works on it.
+func (a *App) Features(model string) govee.Features {
+	return govee.FeaturesFor(model)
+}

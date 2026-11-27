@@ -645,7 +645,7 @@ func picked(prev, next config.Config) bool {
 	if next.Mode != prev.Mode {
 		return true
 	}
-	return config.IsDeviceMode(next.Mode) && !reflect.DeepEqual(prev.Scene, next.Scene)
+	return config.IsDeviceMode(next.Mode) && !reflect.DeepEqual(prev.DeviceEffect(), next.DeviceEffect())
 }
 
 // wantRun reports whether cfg's pipeline belongs running now: the session

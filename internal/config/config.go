@@ -26,7 +26,26 @@ type Config struct {
 	Session    Session       `json:"session"`
 	Layout     *LayoutConfig `json:"layout,omitempty"` // optional geometry override
 	Scene      *Scene        `json:"scene,omitempty"`  // the built-in scene "scene" mode plays
+	Music      Music         `json:"music"`            // what "music" mode plays
 }
+
+// Music is the device's own music mode: it listens through its microphone.
+type Music struct {
+	Preset      string `json:"preset"`      // a music preset name (govee.FeaturesFor)
+	Sensitivity int    `json:"sensitivity"` // 0-99
+	Soft        bool   `json:"soft"`        // presets with a style: soft rather than dynamic
+	// FixedColor gives each piece its own fixed color (PieceColors, in piece
+	// order; a missing one is red) instead of the device picking colors. For
+	// presets without a color list.
+	FixedColor  bool     `json:"fixedColor"`
+	PieceColors []string `json:"pieceColors,omitempty"`
+	// Colors is the list color-list presets cycle, 1-8 hex colors; shared by
+	// them, so switching between them keeps it.
+	Colors []string `json:"colors"`
+}
+
+// RainbowColors are the seven colors the Govee app starts color lists with.
+var RainbowColors = []string{"#ff0000", "#ff7f00", "#ffff00", "#00ff00", "#0000ff", "#00ffff", "#8b00ff"}
 
 // IsDeviceMode reports whether mode is one the device plays by itself (the
 // Device tab's effects), as opposed to groovee streaming to it or nothing.
@@ -36,6 +55,18 @@ func IsDeviceMode(mode string) bool {
 		return true
 	}
 	return false
+}
+
+// DeviceEffect is the section the config's device mode plays (nil for other
+// modes), for telling whether the effect changed.
+func (c Config) DeviceEffect() any {
+	switch c.Mode {
+	case "scene":
+		return c.Scene
+	case "music":
+		return c.Music
+	}
+	return nil
 }
 
 // Scene is one of the device's built-in scenes, kept whole (not just its name)
@@ -192,6 +223,11 @@ func Default() Config {
 			},
 		},
 		Session: Session{OnLock: OnLockOff, OnExit: OnExitOff},
+		Music: Music{
+			Preset:      "vivid",
+			Sensitivity: 50,
+			Colors:      append([]string(nil), RainbowColors...),
+		},
 	}
 }
 
@@ -281,7 +317,7 @@ func SaveTo(path string, cfg Config) error {
 // Validate reports whether the config can be built into a running pipeline.
 func (c Config) Validate() error {
 	switch c.Mode {
-	case "off", "video", "audio", "scene":
+	case "off", "video", "audio", "scene", "music":
 	default:
 		return fmt.Errorf("unknown mode %q", c.Mode)
 	}
@@ -309,6 +345,11 @@ func (c Config) Validate() error {
 			return fmt.Errorf("unknown audio effect %q", c.Audio.Effect)
 		}
 	}
+	if c.Mode == "music" {
+		if err := c.Music.validate(); err != nil {
+			return fmt.Errorf("music: %w", err)
+		}
+	}
 	for i, p := range c.Device.Placement {
 		if !govee.Side(p.Side).Valid() {
 			return fmt.Errorf("device.placement[%d]: unknown side %q", i, p.Side)
@@ -332,6 +373,31 @@ func (c Config) Validate() error {
 			if b.Count <= 0 || b.Start < 0 {
 				return fmt.Errorf("layout.bars[%d] invalid", i)
 			}
+		}
+	}
+	return nil
+}
+
+func (m Music) validate() error {
+	if !govee.KnownMusicPreset(m.Preset) {
+		return fmt.Errorf("unknown preset %q", m.Preset)
+	}
+	if m.Sensitivity < 0 || m.Sensitivity > 99 {
+		return fmt.Errorf("sensitivity %d out of 0-99", m.Sensitivity)
+	}
+	if n := len(m.Colors); n < 1 || n > govee.MaxMusicColors {
+		return fmt.Errorf("%d colors, want 1-%d", n, govee.MaxMusicColors)
+	}
+	if err := validColors(m.Colors); err != nil {
+		return err
+	}
+	return validColors(m.PieceColors)
+}
+
+func validColors(colors []string) error {
+	for _, c := range colors {
+		if _, ok := govee.ParseHex(c); !ok {
+			return fmt.Errorf("bad color %q", c)
 		}
 	}
 	return nil

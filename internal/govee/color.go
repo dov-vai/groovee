@@ -2,6 +2,7 @@ package govee
 
 import (
 	"math"
+	"strings"
 
 	"github.com/dov-vai/groovee/internal/mathx"
 )
@@ -66,4 +67,34 @@ func clampByte(v float64) uint8 {
 		return 255
 	}
 	return uint8(v + 0.5)
+}
+
+// ParseHex parses "#rrggbb" (or "rrggbb") into a color.
+func ParseHex(s string) (RGB, bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	if len(s) != 6 {
+		return RGB{}, false
+	}
+	var v [3]uint8
+	for i := range 3 {
+		hi, ok1 := hexNibble(s[i*2])
+		lo, ok2 := hexNibble(s[i*2+1])
+		if !ok1 || !ok2 {
+			return RGB{}, false
+		}
+		v[i] = hi<<4 | lo
+	}
+	return RGB{R: v[0], G: v[1], B: v[2]}, true
+}
+
+func hexNibble(b byte) (uint8, bool) {
+	switch {
+	case b >= '0' && b <= '9':
+		return b - '0', true
+	case b >= 'a' && b <= 'f':
+		return b - 'a' + 10, true
+	case b >= 'A' && b <= 'F':
+		return b - 'A' + 10, true
+	}
+	return 0, false
 }

@@ -51,22 +51,7 @@ func sceneFrames(model string, code uint16, param []byte) [][]byte {
 			}
 		}
 
-		stream := []byte{0xa3, 0x00, 0x01, 0x00} // line count patched below
-		lines := 0
-		lastLine := 1 // index of the current line's number byte
-		for _, b := range data {
-			if len(stream)%19 == 0 {
-				lines++
-				stream = append(stream, 0xa3, byte(lines))
-				lastLine = len(stream) - 1
-			}
-			stream = append(stream, b)
-		}
-		stream[lastLine] = 0xff
-		stream[3] = byte(lines + 1)
-		for i := 0; i < len(stream); i += 19 {
-			frames = append(frames, finishFrame(stream[i:min(i+19, len(stream))]))
-		}
+		frames = lineFrames(data)
 	}
 	return append(frames, finishFrame([]byte{0x33, 0x05, 0x04, byte(code), byte(code >> 8)}))
 }
@@ -82,10 +67,16 @@ func finishFrame(b []byte) []byte {
 // SetScene starts one of the device's built-in scenes. Streaming is switched
 // off first, since a device in segment-streaming mode shows the stream.
 func (c *LANController) SetScene(code uint16, param []byte) error {
+	return c.sendFrames(sceneFrames(c.device.Model, code, param))
+}
+
+// sendFrames plays an effect the device runs by itself: streaming is switched
+// off first, since a device in segment-streaming mode shows the stream, then
+// the effect's packets go out in one ptReal command.
+func (c *LANController) sendFrames(frames [][]byte) error {
 	if err := c.EndStream(); err != nil {
 		return err
 	}
-	frames := sceneFrames(c.device.Model, code, param)
 	command := make([]string, len(frames))
 	for i, f := range frames {
 		command[i] = base64.StdEncoding.EncodeToString(f)

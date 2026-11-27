@@ -5,7 +5,6 @@ package app
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"log"
 	"reflect"
@@ -115,8 +114,8 @@ func (p *Pipeline) Run(ctx context.Context) error {
 		return p.runVideo(ctx, cfg, c, pieces)
 	case "audio":
 		return p.runAudio(ctx, cfg, c)
-	case "scene":
-		return runScene(ctx, cfg, c)
+	case "scene", "music":
+		return runDevice(ctx, cfg, c)
 	default:
 		return fmt.Errorf("unknown mode %q", cfg.Mode)
 	}
@@ -265,15 +264,11 @@ func tuning(bb config.BassBounce) audio.Tuning {
 	}
 }
 
-// runScene starts the device's built-in scene once and then holds: the device
-// plays it on its own, so there's nothing to stream. Restarting (a config save,
-// an unlock, a resume) sends it again.
-func runScene(ctx context.Context, cfg config.Config, c *govee.LANController) error {
-	param, err := base64.StdEncoding.DecodeString(cfg.Scene.Param)
-	if err != nil {
-		return err
-	}
-	if err := c.SetScene(cfg.Scene.Code, param); err != nil {
+// runDevice starts one of the device's own effects (a scene, music) once and
+// then holds: the device plays it on its own, so there's nothing to stream.
+// Restarting (a config save, an unlock, a resume) sends it again.
+func runDevice(ctx context.Context, cfg config.Config, c *govee.LANController) error {
+	if err := playDevice(cfg, c); err != nil {
 		return err
 	}
 	<-ctx.Done()
@@ -332,7 +327,7 @@ func buildTheme(ctx context.Context, t config.Theme) palette.Palette {
 	if len(t.Gradient) > 0 {
 		stops := make([]govee.RGB, 0, len(t.Gradient))
 		for _, hex := range t.Gradient {
-			if c, ok := parseHex(hex); ok {
+			if c, ok := govee.ParseHex(hex); ok {
 				stops = append(stops, c)
 			}
 		}
@@ -364,34 +359,4 @@ func buildTheme(ctx context.Context, t config.Theme) palette.Palette {
 	default: // "vu" and anything unrecognized
 		return palette.VU
 	}
-}
-
-// parseHex parses "#rrggbb" or "rrggbb" into an RGB color.
-func parseHex(s string) (govee.RGB, bool) {
-	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
-	if len(s) != 6 {
-		return govee.RGB{}, false
-	}
-	var v [3]uint8
-	for i := 0; i < 3; i++ {
-		hi, ok1 := hexNibble(s[i*2])
-		lo, ok2 := hexNibble(s[i*2+1])
-		if !ok1 || !ok2 {
-			return govee.RGB{}, false
-		}
-		v[i] = hi<<4 | lo
-	}
-	return govee.RGB{R: v[0], G: v[1], B: v[2]}, true
-}
-
-func hexNibble(b byte) (uint8, bool) {
-	switch {
-	case b >= '0' && b <= '9':
-		return b - '0', true
-	case b >= 'a' && b <= 'f':
-		return b - 'a' + 10, true
-	case b >= 'A' && b <= 'F':
-		return b - 'A' + 10, true
-	}
-	return 0, false
 }

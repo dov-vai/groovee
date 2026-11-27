@@ -668,3 +668,19 @@ func TestPieceOffIsSent(t *testing.T) {
 		t.Errorf("pipeline started %d times, want 1 (switching a bar off is no restart)", n)
 	}
 }
+
+// Editing the music being played picks it, as picking a scene does.
+func TestPickedMusicEdit(t *testing.T) {
+	prev := config.Default()
+	prev.Mode = "music"
+	next := prev
+	next.Music.Sensitivity = 10
+	if !picked(prev, next) {
+		t.Error("a music edit didn't count as picking it")
+	}
+	next = prev
+	next.Session.OnLock = config.OnLockIgnore
+	if picked(prev, next) {
+		t.Error("a session preference counted as picking an effect")
+	}
+}

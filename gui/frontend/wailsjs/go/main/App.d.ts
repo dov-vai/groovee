@@ -22,6 +22,8 @@ export function DeviceOn(arg1:string):Promise<boolean>;
 
 export function Discover():Promise<Array<govee.Device>>;
 
+export function Features(arg1:string):Promise<govee.Features>;
+
 export function GetConfig():Promise<config.Config>;
 
 export function Identify(arg1:string):Promise<govee.Device>;

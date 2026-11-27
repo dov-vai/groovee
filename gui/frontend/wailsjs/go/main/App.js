@@ -34,6 +34,10 @@ export function Discover() {
   return window['go']['main']['App']['Discover']();
 }
 
+export function Features(arg1) {
+  return window['go']['main']['App']['Features'](arg1);
+}
+
 export function GetConfig() {
   return window['go']['main']['App']['GetConfig']();
 }

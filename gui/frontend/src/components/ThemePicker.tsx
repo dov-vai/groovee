@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { DiscIcon, DropIcon } from "@phosphor-icons/react";
-import { ColorArea, ColorPicker, ColorSlider, ColorSwatch, Label } from "@heroui/react";
 import { DEFAULT_GRADIENT, type Theme } from "../config";
-import { PRESETS, gradientCss, normalizeHex } from "../themes";
+import { PRESETS, gradientCss } from "../themes";
+import { ColorInput } from "./ColorInput";
 import { AddButton, Hint, RemoveButton, SectionHeading, cx } from "./ui";
 
 /** A theme with stops is a custom gradient; otherwise it's a named preset. */
@@ -62,38 +62,11 @@ export function ThemePicker({
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             {stops.map((hex, i) => (
               <div className="flex items-center gap-0.5" key={i}>
-                <ColorPicker
-                  value={normalizeHex(hex)}
-                  onChange={(c) =>
-                    setStops(stops.map((s, j) => (j === i ? c.toString("hex") : s)))
-                  }
-                >
-                  <ColorPicker.Trigger>
-                    <ColorSwatch className="rounded-md" size="lg" />
-                    <Label className="tabular text-xs text-muted">{normalizeHex(hex)}</Label>
-                  </ColorPicker.Trigger>
-                  <ColorPicker.Popover>
-                    <ColorArea
-                      aria-label={`Stop ${i + 1} colour`}
-                      className="max-w-full"
-                      colorSpace="hsb"
-                      xChannel="saturation"
-                      yChannel="brightness"
-                    >
-                      <ColorArea.Thumb />
-                    </ColorArea>
-                    <ColorSlider
-                      aria-label={`Stop ${i + 1} hue`}
-                      channel="hue"
-                      className="gap-1 px-1"
-                      colorSpace="hsb"
-                    >
-                      <ColorSlider.Track>
-                        <ColorSlider.Thumb />
-                      </ColorSlider.Track>
-                    </ColorSlider>
-                  </ColorPicker.Popover>
-                </ColorPicker>
+                <ColorInput
+                  label={`Stop ${i + 1}`}
+                  value={hex}
+                  onChange={(c) => setStops(stops.map((s, j) => (j === i ? c : s)))}
+                />
                 {stops.length > 1 && (
                   <RemoveButton
                     label={`Remove stop ${i + 1}`}
