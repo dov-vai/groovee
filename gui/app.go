@@ -21,10 +21,13 @@ type App struct {
 	ctx context.Context
 
 	mu sync.Mutex
-	// written is the config file's content as this window last saved it, so
-	// the watcher can tell its own saves from changes made elsewhere (the tray,
-	// the daemon storing the monitor token, a hand edit).
-	written []byte
+	// known is the config file's content as this window last knew it: its own
+	// latest save, or the latest outside change it passed on. The watcher only
+	// reports content that differs, so the window's own saves (and repeated
+	// events for one change) aren't echoed back, while a change elsewhere is
+	// always reported, even one that puts back content this window once wrote
+	// (the tray switching a mode there and back).
+	known []byte
 	// closing is set once the window has asked the frontend to save and quit.
 	closing bool
 }
@@ -39,8 +42,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 // configFileChanged tells the frontend about a config change made outside this
-// window, so its next auto-save doesn't put the old values back. Its own saves
-// are recognized by their content and not reported.
+// window, so its next auto-save doesn't put the old values back.
 func (a *App) configFileChanged() {
 	path, err := config.Path()
 	if err != nil {
@@ -50,17 +52,17 @@ func (a *App) configFileChanged() {
 	if err != nil {
 		return
 	}
-	a.mu.Lock()
-	own := bytes.Equal(data, a.written)
-	a.mu.Unlock()
-	if own {
-		return
-	}
 	cfg, err := config.Load()
 	if err != nil {
 		return // half-written or invalid: the next change will say more
 	}
-	wruntime.EventsEmit(a.ctx, "config-changed", cfg)
+	a.mu.Lock()
+	seen := bytes.Equal(data, a.known)
+	a.known = data
+	a.mu.Unlock()
+	if !seen {
+		wruntime.EventsEmit(a.ctx, "config-changed", cfg)
+	}
 }
 
 // closeTimeout bounds how long closing waits for the frontend to save.
@@ -108,7 +110,7 @@ func (a *App) SaveConfig(cfg config.Config) error {
 	if path, err := config.Path(); err == nil {
 		if data, err := os.ReadFile(path); err == nil {
 			a.mu.Lock()
-			a.written = data
+			a.known = data
 			a.mu.Unlock()
 		}
 	}
