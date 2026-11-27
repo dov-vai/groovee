@@ -168,22 +168,33 @@ function Segments({
         if (!lying) segs = [...segs].reverse();
         return (
           <div className="flex flex-col items-center gap-1.5" key={p.label}>
-            <div className={cx("flex gap-1", lying ? "flex-row" : "flex-col")}>
+            {/* Rings stand 4 px off each square: a 12 px gap keeps neighbours apart. */}
+            <div className={cx("flex gap-3", lying ? "flex-row" : "flex-col")}>
               {segs.map((i) => {
                 const s = color.segments[i];
+                const on = picked.has(i);
+                // The segment's own color fills the square, so selection shows
+                // beside it (a dot) and around it (a ring standing off it).
                 return (
                   <button
                     aria-label={`${p.label}, segment ${p.segments.indexOf(i) + 1}`}
-                    aria-pressed={picked.has(i)}
-                    className={cx(
-                      "size-7 rounded-md border-2 transition",
-                      picked.has(i) ? "border-accent" : "border-border",
-                    )}
+                    aria-pressed={on}
+                    className={cx("flex items-center gap-1.5", dotSide(p.placement))}
                     key={i}
-                    style={{ background: segmentCss(s), opacity: 0.35 + (0.65 * (s?.brightness ?? 100)) / 100 }}
                     type="button"
                     onClick={() => onToggle(i)}
-                  />
+                  >
+                    <span
+                      className={cx("size-1.5 rounded-full transition-colors", on ? "bg-accent" : "bg-border")}
+                    />
+                    <span
+                      className={cx(
+                        "size-7 rounded-md border border-border transition",
+                        on && "ring-2 ring-accent ring-offset-2 ring-offset-surface",
+                      )}
+                      style={{ background: segmentCss(s), opacity: 0.35 + (0.65 * (s?.brightness ?? 100)) / 100 }}
+                    />
+                  </button>
                 );
               })}
             </div>
@@ -193,6 +204,14 @@ function Segments({
       })}
     </div>
   );
+}
+
+/** Puts a segment's selection dot on the piece's outer side, mirroring how
+ *  the pieces sit: left of a bar on the left, right of one on the right,
+ *  above or below a bar lying above or below the screen. */
+function dotSide({ side, lying }: Placement): string {
+  if (lying) return side === "below" ? "flex-col-reverse" : "flex-col";
+  return side === "right" ? "flex-row-reverse" : "flex-row";
 }
 
 /** A segment's color as CSS: its color, or its white temperature. */
