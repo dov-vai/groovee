@@ -114,7 +114,7 @@ func (p *Pipeline) Run(ctx context.Context) error {
 		return p.runVideo(ctx, cfg, c, pieces)
 	case "audio":
 		return p.runAudio(ctx, cfg, c)
-	case "scene", "music", "color":
+	case "scene", "music", "color", "diy":
 		return runDevice(ctx, cfg, c)
 	default:
 		return fmt.Errorf("unknown mode %q", cfg.Mode)

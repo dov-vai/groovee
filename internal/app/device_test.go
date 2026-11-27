@@ -71,3 +71,16 @@ func TestColorEffectWholeOnly(t *testing.T) {
 		t.Errorf("ten on the H6046: %d, %v; want 10, nil", n, err)
 	}
 }
+
+func TestDIYNeedsSupport(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "diy"
+	cfg.Device = config.Device{IP: "192.168.1.200", Model: "H6022"}
+	if _, err := diyEffect(cfg); err == nil {
+		t.Error("DIY on the H6022 built an effect, want an error")
+	}
+	cfg.Device.Model = "H6046"
+	if e, err := diyEffect(cfg); err != nil || len(e.Styles) != 1 {
+		t.Errorf("default DIY on the H6046: %+v, %v", e, err)
+	}
+}

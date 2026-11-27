@@ -131,6 +131,15 @@ export interface AppConfig {
   scene?: SceneConfig;
   music: MusicConfig;
   color: ColorConfig;
+  diy: DIYConfig;
+}
+
+/** A DIY effect: 1 style, or 2-4 played in turn (internal/config DIY). */
+export interface DIYConfig {
+  effects: string[];
+  colors: string[];
+  /** 0-100 */
+  speed: number;
 }
 
 /** A static color: one entry for the whole device, or one per segment. */
@@ -162,7 +171,7 @@ export interface MusicConfig {
 }
 
 /** The config sections of the device effects you edit (rather than pick). */
-export type EffectKey = "music" | "color";
+export type EffectKey = "music" | "color" | "diy";
 export type EffectChange = <K extends EffectKey>(
   key: K,
   patch: Partial<AppConfig[K]>,
@@ -175,6 +184,12 @@ export interface Features {
   musicPresets: MusicPreset[];
   /** Segments that take a static color of their own; 0 = whole device only. */
   segmentColors: number;
+  diyStyles: DIYStyle[];
+}
+
+export interface DIYStyle {
+  name: string;
+  label: string;
 }
 
 export interface MusicPreset {

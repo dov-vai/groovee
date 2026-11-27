@@ -1,4 +1,4 @@
-import { MusicNotesIcon, PaletteIcon, SparkleIcon } from "@phosphor-icons/react";
+import { MusicNotesIcon, PaintBrushIcon, PaletteIcon, SparkleIcon } from "@phosphor-icons/react";
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { features as loadFeatures, pieces as loadPieces } from "../api";
@@ -14,6 +14,7 @@ import {
   type Side,
 } from "../config";
 import { type ColorPiece, ColorPanel } from "./ColorPanel";
+import { DIYPanel } from "./DIYPanel";
 import { MusicPanel } from "./MusicPanel";
 import { ScenePanel } from "./ScenePanel";
 
@@ -38,7 +39,7 @@ export interface LabelledPiece {
 
 const SIDE_LABEL: Record<Side, string> = { left: "Left", above: "Top", below: "Bottom", right: "Right" };
 
-const NO_FEATURES: Features = { musicPresets: [], segmentColors: 0 };
+const NO_FEATURES: Features = { musicPresets: [], segmentColors: 0, diyStyles: [] };
 
 export function DevicePanel({
   cfg,
@@ -113,6 +114,20 @@ export function DevicePanel({
       ),
     });
   }
+  if (features.diyStyles.length > 0) {
+    subTabs.push({
+      id: "diy",
+      name: "DIY",
+      icon: <PaintBrushIcon />,
+      panel: (
+        <DIYPanel
+          diy={cfg.diy}
+          styles={features.diyStyles}
+          onChange={(patch) => onEffectChange("diy", patch)}
+        />
+      ),
+    });
+  }
 
   // Opens on what's playing, else on what was last picked.
   const initial = isDeviceMode(cfg.mode) ? cfg.mode : (cfg.deviceMode ?? "scene");
@@ -156,6 +171,12 @@ function playing(cfg: AppConfig, features: Features): string {
       return `Playing: ${cfg.scene?.name ?? "a scene"}`;
     case "color":
       return cfg.color.segments.length > 1 ? "Playing: Color · per segment" : "Playing: Color";
+    case "diy": {
+      const names = cfg.diy.effects.map(
+        (e) => features.diyStyles.find((s) => s.name === e)?.label ?? e,
+      );
+      return `Playing: DIY · ${names.join(", then ")}`;
+    }
     case "music": {
       const p = features.musicPresets.find((p) => p.name === cfg.music.preset);
       return `Playing: Music · ${p?.label ?? cfg.music.preset}`;

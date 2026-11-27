@@ -172,6 +172,22 @@ export namespace config {
 		    return a;
 		}
 	}
+	export class DIY {
+	    effects: string[];
+	    colors: string[];
+	    speed: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DIY(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.effects = source["effects"];
+	        this.colors = source["colors"];
+	        this.speed = source["speed"];
+	    }
+	}
 	export class Music {
 	    preset: string;
 	    sensitivity: number;
@@ -343,6 +359,7 @@ export namespace config {
 	    scene?: Scene;
 	    music: Music;
 	    color: Color;
+	    diy: DIY;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -360,6 +377,7 @@ export namespace config {
 	        this.scene = this.convertValues(source["scene"], Scene);
 	        this.music = this.convertValues(source["music"], Music);
 	        this.color = this.convertValues(source["color"], Color);
+	        this.diy = this.convertValues(source["diy"], DIY);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -388,11 +406,26 @@ export namespace config {
 	
 	
 	
+	
 
 }
 
 export namespace govee {
 	
+	export class DIYStyle {
+	    name: string;
+	    label: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DIYStyle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.label = source["label"];
+	    }
+	}
 	export class Device {
 	    MAC: string;
 	    Model: string;
@@ -432,6 +465,7 @@ export namespace govee {
 	export class Features {
 	    musicPresets: MusicPreset[];
 	    segmentColors: number;
+	    diyStyles: DIYStyle[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Features(source);
@@ -441,6 +475,7 @@ export namespace govee {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.musicPresets = this.convertValues(source["musicPresets"], MusicPreset);
 	        this.segmentColors = source["segmentColors"];
+	        this.diyStyles = this.convertValues(source["diyStyles"], DIYStyle);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

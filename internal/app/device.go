@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/base64"
 	"fmt"
+	"slices"
 
 	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/govee"
@@ -25,6 +26,12 @@ func playDevice(cfg config.Config, c *govee.LANController) error {
 			return err
 		}
 		return c.SetMusic(e)
+	case "diy":
+		e, err := diyEffect(cfg)
+		if err != nil {
+			return err
+		}
+		return c.SetDIY(e)
 	case "color":
 		n, segs, err := colorEffect(cfg)
 		if err != nil {
@@ -115,4 +122,23 @@ func colorEffect(cfg config.Config) (n int, segs []govee.SegmentColor, err error
 		segs = append(segs, govee.SegmentColor{Color: c, Kelvin: e.Kelvin, Brightness: e.Brightness})
 	}
 	return n, segs, nil
+}
+
+// diyEffect builds the DIY effect cfg asks for on its device.
+func diyEffect(cfg config.Config) (govee.DIYEffect, error) {
+	known := govee.FeaturesFor(cfg.Device.Model).DIYStyles
+	e := govee.DIYEffect{Speed: cfg.DIY.Speed}
+	for _, name := range cfg.DIY.Effects {
+		i := slices.IndexFunc(known, func(s govee.DIYStyle) bool { return s.Name == name })
+		if i < 0 {
+			return govee.DIYEffect{}, fmt.Errorf("%s has no DIY style %q", cfg.Device.Model, name)
+		}
+		e.Styles = append(e.Styles, known[i])
+	}
+	for _, s := range cfg.DIY.Colors {
+		if c, ok := govee.ParseHex(s); ok {
+			e.Colors = append(e.Colors, c)
+		}
+	}
+	return e, nil
 }

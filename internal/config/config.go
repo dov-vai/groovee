@@ -28,6 +28,15 @@ type Config struct {
 	Scene      *Scene        `json:"scene,omitempty"`  // the built-in scene "scene" mode plays
 	Music      Music         `json:"music"`            // what "music" mode plays
 	Color      Color         `json:"color"`            // what "color" mode shows
+	DIY        DIY           `json:"diy"`              // what "diy" mode plays
+}
+
+// DIY is a DIY effect: a style animating a list of colors, or a combo of up
+// to four styles played in turn.
+type DIY struct {
+	Effects []string `json:"effects"` // 1-4 DIY style names (govee.FeaturesFor), in play order
+	Colors  []string `json:"colors"`  // 1-8 hex colors
+	Speed   int      `json:"speed"`   // 0-100
 }
 
 // Color is a static color the device shows by itself: one entry for the whole
@@ -82,6 +91,8 @@ func (c Config) DeviceEffect() any {
 		return c.Music
 	case "color":
 		return c.Color
+	case "diy":
+		return c.DIY
 	}
 	return nil
 }
@@ -246,6 +257,11 @@ func Default() Config {
 			Colors:      append([]string(nil), RainbowColors...),
 		},
 		Color: Color{Segments: []SegmentColor{{Color: "#ffffff", Brightness: 100}}},
+		DIY: DIY{
+			Effects: []string{"fade"},
+			Colors:  append([]string(nil), RainbowColors...),
+			Speed:   50,
+		},
 	}
 }
 
@@ -335,7 +351,7 @@ func SaveTo(path string, cfg Config) error {
 // Validate reports whether the config can be built into a running pipeline.
 func (c Config) Validate() error {
 	switch c.Mode {
-	case "off", "video", "audio", "scene", "music", "color":
+	case "off", "video", "audio", "scene", "music", "color", "diy":
 	default:
 		return fmt.Errorf("unknown mode %q", c.Mode)
 	}
@@ -371,6 +387,11 @@ func (c Config) Validate() error {
 	if c.Mode == "color" {
 		if err := c.Color.validate(); err != nil {
 			return fmt.Errorf("color: %w", err)
+		}
+	}
+	if c.Mode == "diy" {
+		if err := c.DIY.validate(); err != nil {
+			return fmt.Errorf("diy: %w", err)
 		}
 	}
 	for i, p := range c.Device.Placement {
@@ -442,4 +463,22 @@ func (c Color) validate() error {
 		}
 	}
 	return nil
+}
+
+func (d DIY) validate() error {
+	if n := len(d.Effects); n < 1 || n > govee.MaxDIYStyles {
+		return fmt.Errorf("%d effects, want 1-%d", n, govee.MaxDIYStyles)
+	}
+	for _, e := range d.Effects {
+		if !govee.KnownDIYStyle(e) {
+			return fmt.Errorf("unknown style %q", e)
+		}
+	}
+	if n := len(d.Colors); n < 1 || n > govee.MaxDIYColors {
+		return fmt.Errorf("%d colors, want 1-%d", n, govee.MaxDIYColors)
+	}
+	if d.Speed < 0 || d.Speed > 100 {
+		return fmt.Errorf("speed %d out of 0-100", d.Speed)
+	}
+	return validColors(d.Colors)
 }

@@ -142,3 +142,29 @@ func TestValidateColor(t *testing.T) {
 		t.Errorf("2000 K at 1%%: %v", err)
 	}
 }
+
+func TestValidateDIY(t *testing.T) {
+	good := Default()
+	good.Mode = "diy"
+	good.Device.IP = "192.168.1.200"
+	if err := good.Validate(); err != nil {
+		t.Fatalf("default diy: %v", err)
+	}
+	bad := map[string]func(d *DIY){
+		"no effects":    func(d *DIY) { d.Effects = nil },
+		"five effects":  func(d *DIY) { d.Effects = []string{"fade", "fade", "fade", "fade", "fade"} },
+		"unknown style": func(d *DIY) { d.Effects = []string{"disco"} },
+		"no colors":     func(d *DIY) { d.Colors = nil },
+		"nine colors":   func(d *DIY) { d.Colors = append(d.Colors, "#ffffff", "#ffffff") },
+		"bad color":     func(d *DIY) { d.Colors = []string{"blue"} },
+		"speed 101":     func(d *DIY) { d.Speed = 101 },
+	}
+	for name, mutate := range bad {
+		cfg := good
+		cfg.DIY.Colors = append([]string(nil), good.DIY.Colors...)
+		mutate(&cfg.DIY)
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("%s validated, want an error", name)
+		}
+	}
+}

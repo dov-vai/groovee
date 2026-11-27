@@ -121,6 +121,7 @@ export const features = async (model: string): Promise<Features> => {
       style: !!p.style,
     })),
     segmentColors: f.segmentColors ?? 0,
+    diyStyles: (f.diyStyles ?? []).map((s) => ({ name: s.name, label: s.label })),
   };
 };
 export const setPower = App.SetPower;
@@ -210,6 +211,11 @@ function normalize(c: config.Config): AppConfig {
       segments: c.color?.segments?.length
         ? c.color.segments.map((s) => ({ color: s.color, kelvin: s.kelvin ?? 0, brightness: s.brightness || 100 }))
         : [{ color: "#ffffff", kelvin: 0, brightness: 100 }],
+    },
+    diy: {
+      effects: c.diy?.effects?.length ? c.diy.effects : ["fade"],
+      colors: c.diy?.colors?.length ? c.diy.colors : [...RAINBOW],
+      speed: c.diy?.speed ?? 50,
     },
   };
 }
