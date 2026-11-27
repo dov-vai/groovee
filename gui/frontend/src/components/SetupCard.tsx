@@ -9,6 +9,8 @@ import {
   type Placement,
   type Side,
 } from "../config";
+// The tray's white silhouette of the logo, the same file the daemon embeds.
+import logoUrl from "../../../../assets/tray.png";
 import { useProduct } from "./DeviceIcon";
 import { PieceMenu } from "./PieceMenu";
 import { PiecePicture } from "./PiecePicture";
@@ -143,9 +145,12 @@ export function SetupCard({
       </SectionHeading>
       <div className="grid grid-cols-[minmax(5.5rem,auto)_11rem_minmax(5.5rem,auto)] justify-center gap-1.5">
         {/* The monitor: a screen in the theme's own accent, so it changes with
-            the theme, on a neck and foot so it reads as a monitor. */}
+            the theme, showing the logo like a wallpaper, on a neck and foot so
+            it reads as a monitor. */}
         <div aria-hidden className="col-start-2 row-start-2 flex flex-col items-center">
-          <div className="h-[6.2rem] w-full rounded-md border-2 border-border bg-linear-to-br from-accent via-accent/70 to-accent/40" />
+          <div className="grid h-[6.2rem] w-full place-items-center rounded-md border-2 border-border bg-linear-to-br from-accent via-accent/70 to-accent/40">
+            <img alt="" className="h-10 w-auto opacity-20" draggable={false} src={logoUrl} />
+          </div>
           <div className="h-3 w-5 bg-border" />
           <div className="h-1.5 w-16 rounded-full bg-border" />
         </div>
