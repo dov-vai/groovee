@@ -136,6 +136,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 		cfg = config.Default()
 	}
 	d.applyConfig(cfg)
+	// Now that the device is known, read its brightness once, for the tray's
+	// tooltip; the read is announced like any change.
+	go d.RefreshBrightness()
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -298,11 +301,17 @@ func (d *Daemon) SetBrightness(percent int) error {
 }
 
 // OnBrightness registers f to hear about every new brightness level (the tray
-// shows it), whoever set it: the tray, a GUI window, or the device itself.
+// shows it), whoever set it: the tray, a GUI window, or the device itself. A
+// level already known is handed over at once, since the first read may have
+// happened before f was registered.
 func (d *Daemon) OnBrightness(f func(int)) {
 	d.mu.Lock()
 	d.onBrightness = f
+	known := d.brightness
 	d.mu.Unlock()
+	if known > 0 {
+		f(known)
+	}
 }
 
 // OnModeChange registers f to hear the mode each time a config is applied, so

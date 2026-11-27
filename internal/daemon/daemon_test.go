@@ -367,3 +367,15 @@ func TestModeChangesAreAnnounced(t *testing.T) {
 		t.Errorf("after switching, announced %q, want audio", m)
 	}
 }
+
+// Registering for brightness hands over the level already known, so a tray
+// that appears after the first read still shows it.
+func TestOnBrightnessReportsTheKnownLevel(t *testing.T) {
+	d := New()
+	d.brightnessChanged(40)
+	got := 0
+	d.OnBrightness(func(p int) { got = p })
+	if got != 40 {
+		t.Errorf("registering got %d, want the known 40", got)
+	}
+}
