@@ -328,6 +328,27 @@ func (d *Daemon) Brightness() int {
 	return pct
 }
 
+// RefreshBrightness asks the device for its level and remembers it, since it
+// also changes behind the daemon's back (the GUI's slider, the Govee app). It
+// returns 0, keeping the remembered level, when the device doesn't answer or
+// :4002 is busy.
+func (d *Daemon) RefreshBrightness() int {
+	d.mu.Lock()
+	cfg := d.applied
+	d.mu.Unlock()
+	if cfg.Device.IP == "" {
+		return 0
+	}
+	pct, ok := queryBrightness(cfg)
+	if !ok {
+		return 0
+	}
+	d.mu.Lock()
+	d.brightness = pct
+	d.mu.Unlock()
+	return pct
+}
+
 // assumedBrightness is where a relative adjustment starts when the device won't
 // say where it is — mid-range, so the first nudge can go either way.
 const assumedBrightness = 50

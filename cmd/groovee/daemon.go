@@ -145,7 +145,15 @@ func newScrollHandler(d *daemon.Daemon) func(delta int32, orientation string) {
 
 	go func() {
 		var carry int32 // sub-notch remainder, kept so slow wheels still count
+		var lastScroll time.Time
 		for delta := range deltas {
+			// A new gesture starts from the device's actual level: it may have
+			// been changed elsewhere since the daemon last set it, and starting
+			// from a stale one would make the first notch jump.
+			if time.Since(lastScroll) > gestureGap {
+				d.RefreshBrightness()
+			}
+			lastScroll = time.Now()
 			// Collect the rest of this flick before touching the device.
 			timeout := time.After(scrollCoalesce)
 		gather:
@@ -183,6 +191,10 @@ func newScrollHandler(d *daemon.Daemon) func(delta int32, orientation string) {
 		}
 	}
 }
+
+// gestureGap is how long the wheel must rest before the next scroll counts as a
+// new gesture, which starts from a fresh read of the device's level.
+const gestureGap = 2 * time.Second
 
 // brightnessLevels are the quick presets offered in the tray. A real slider
 // isn't an option: the tray menu is a DBusMenu, whose spec has no slider widget,
