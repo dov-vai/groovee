@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PowerIcon, SunIcon } from "@phosphor-icons/react";
-import { Alert, Card, Spinner, Switch } from "@heroui/react";
+import { Alert, Button, Card, Spinner } from "@heroui/react";
 import { loadConfig, onClosing, onConfigChanged, quit, saveConfig, type Device } from "./api";
 import type { AppConfig, DeviceAddress, DeviceConfig, LayoutConfig, Mode } from "./config";
 import { useAutoSave } from "./hooks/useAutoSave";
@@ -74,6 +74,7 @@ export default function App() {
   const targetIp = cfg?.device.ip ?? "";
   const brightness = useBrightness(targetIp);
   const power = usePower(targetIp);
+  const lightsOn = power.on ?? true; // shown on until read
   // Both reads bind :4002, so one after the other, never at once.
   const syncLights = useCallback(
     async (ip: string) => {
@@ -248,19 +249,19 @@ export default function App() {
           <Card className="mb-3.5 flex-row items-center gap-3 px-4 py-2.5">
             {/* The whole device: off parks what plays (keeping the mode) and
                 on resumes it. Unknown until read: shown on. */}
-            <Switch
-              aria-label="Power"
-              isSelected={power.on ?? true}
+            <Button
+              isIconOnly
+              aria-label={lightsOn ? "Turn the lights off" : "Turn the lights on"}
+              aria-pressed={lightsOn}
+              className="rounded-full"
+              size="sm"
+              variant={lightsOn ? "primary" : "outline"}
               // A pending edit is written first: landing after the switch,
               // it would count as picking something and switch them back on.
-              onChange={(on) => void autoSave.flush().finally(() => power.set(on))}
+              onPress={() => void autoSave.flush().finally(() => power.set(!lightsOn))}
             >
-              <Switch.Control>
-                <Switch.Thumb>
-                  <PowerIcon className="size-3" weight="bold" />
-                </Switch.Thumb>
-              </Switch.Control>
-            </Switch>
+              <PowerIcon weight="bold" />
+            </Button>
             <div className="min-w-0 flex-1">
               <SliderRow
                 unit="%"
