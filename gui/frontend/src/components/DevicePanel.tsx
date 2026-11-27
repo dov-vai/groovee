@@ -17,6 +17,7 @@ import { type ColorPiece, ColorPanel } from "./ColorPanel";
 import { DIYPanel } from "./DIYPanel";
 import { MusicPanel } from "./MusicPanel";
 import { ScenePanel } from "./ScenePanel";
+import { PlayingDot } from "./ui";
 
 // The Device tab: effects the lights play by themselves, with groovee only
 // telling them what to play. Opening it plays nothing (the lights keep showing
@@ -97,7 +98,9 @@ export function DevicePanel({
       id: "scene",
       name: "Scenes",
       icon: <SparkleIcon />,
-      panel: <ScenePanel active={cfg.scene} model={model} onPick={onScenePick} />,
+      panel: (
+        <ScenePanel active={cfg.scene} model={model} playing={cfg.mode === "scene"} onPick={onScenePick} />
+      ),
     },
   ];
   if (features.musicPresets.length > 0) {
@@ -138,7 +141,6 @@ export function DevicePanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-muted">{playing(cfg, features)}</p>
       {subTabs.length > 1 && (
         <ToggleButtonGroup
           disallowEmptySelection
@@ -157,6 +159,7 @@ export function DevicePanel({
               {i > 0 && <ToggleButtonGroup.Separator />}
               {t.icon}
               {t.name}
+              {cfg.mode === t.id && <PlayingDot />}
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
@@ -164,26 +167,4 @@ export function DevicePanel({
       {shown.panel}
     </div>
   );
-}
-
-/** One line on what the lights are playing. */
-function playing(cfg: AppConfig, features: Features): string {
-  switch (cfg.mode) {
-    case "scene":
-      return `Playing: ${cfg.scene?.name ?? "a scene"}`;
-    case "color":
-      return cfg.color.segments.length > 1 ? "Playing: Color · per segment" : "Playing: Color";
-    case "diy": {
-      const names = cfg.diy.effects.map(
-        (e) => features.diyStyles.find((s) => s.name === e)?.label ?? e,
-      );
-      return `Playing: DIY · ${names.join(", then ")}`;
-    }
-    case "music": {
-      const p = features.musicPresets.find((p) => p.name === cfg.music.preset);
-      return `Playing: Music · ${p?.label ?? cfg.music.preset}`;
-    }
-    default:
-      return "Nothing playing: the lights keep showing what they had. Pick something below.";
-  }
 }

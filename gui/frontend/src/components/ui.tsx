@@ -424,3 +424,11 @@ export const AddButton = ({ onPress, children }: { onPress: () => void; children
     <PlusIcon /> {children}
   </Button>
 );
+
+/** PlayingDot marks the tab whose effect is playing on the lights, so the tab
+ *  bars point the way to it. */
+export const PlayingDot = () => (
+  <span className="size-1.5 shrink-0 rounded-full bg-accent">
+    <span className="sr-only">(playing)</span>
+  </span>
+);

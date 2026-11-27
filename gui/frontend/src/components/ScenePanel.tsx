@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Spinner, Tabs } from "@heroui/react";
 import { loadScenes, sceneIcon, type Scene, type SceneCategory } from "../api";
 import type { SceneConfig } from "../config";
-import { cx } from "./ui";
+import { cx, PlayingDot } from "./ui";
 
 // The device's built-in scenes, grouped as in the Govee app. Picking one plays
 // it straight away: the device runs it by itself, so there's nothing to tune,
@@ -11,10 +11,14 @@ import { cx } from "./ui";
 export function ScenePanel({
   model,
   active,
+  playing,
   onPick,
 }: {
   model: string;
+  /** The scene last picked; the category it's in opens first. */
   active: SceneConfig | undefined;
+  /** Whether that scene is playing now (rather than another effect). */
+  playing: boolean;
   onPick: (scene: SceneConfig) => Promise<void>;
 }) {
   const [categories, setCategories] = useState<SceneCategory[] | null>(null);
@@ -77,8 +81,9 @@ export function ScenePanel({
     <Tabs selectedKey={shown} onSelectionChange={(k) => setTab(String(k))}>
       <Tabs.List aria-label="Scene categories" className="overflow-x-auto">
         {categories.map((c) => (
-          <Tabs.Tab className="text-xs whitespace-nowrap" id={c.name} key={c.name}>
+          <Tabs.Tab className="gap-1.5 text-xs whitespace-nowrap" id={c.name} key={c.name}>
             {c.name}
+            {playing && c.scenes.some(isActive) && <PlayingDot />}
             <Tabs.Indicator />
           </Tabs.Tab>
         ))}
@@ -88,7 +93,7 @@ export function ScenePanel({
           <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1">
             {c.scenes.map((s) => (
               <SceneTile
-                isActive={isActive(s)}
+                isActive={playing && isActive(s)}
                 isPicking={picking === s.code}
                 key={`${s.code}-${s.name}`}
                 scene={s}
