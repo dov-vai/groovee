@@ -97,6 +97,13 @@
   hyphens: auto;
 }
 
+/* HeroUI paints a light checkerboard under a swatch (for transparent colors)
+   with the color on top; at the rounded corners the checkerboard bleeds
+   through as a faint white edge. Every color here is opaque, so drop it. */
+.color-swatch {
+  background: var(--color-swatch-current);
+}
+
 @keyframes glow-breathe {
   0%,
   100% {
