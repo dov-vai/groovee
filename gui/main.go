@@ -45,8 +45,9 @@ func main() {
 			Icon:        assets.Icon,
 			ProgramName: "groovee-gui",
 		},
-		OnStartup: app.startup,
-		Bind:      []interface{}{app},
+		OnStartup:     app.startup,
+		OnBeforeClose: app.beforeClose,
+		Bind:          []interface{}{app},
 	})
 	if err != nil {
 		println("Error:", err.Error())

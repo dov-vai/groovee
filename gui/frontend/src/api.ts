@@ -32,6 +32,11 @@ export const loadConfig = async (): Promise<AppConfig> => normalize(await App.Ge
  *  tray, the daemon, a hand edit); returns the unsubscribe. */
 export const onConfigChanged = (cb: (cfg: AppConfig) => void) =>
   EventsOn("config-changed", (c: config.Config) => cb(normalize(c)));
+
+/** Calls back when the window is about to close, so a pending edit can be saved
+ *  first; the callback must call quit() when done. Returns the unsubscribe. */
+export const onClosing = (cb: () => void) => EventsOn("closing", cb);
+export const quit = App.Quit;
 export const loadDefaults = async (): Promise<AppConfig> => normalize(await App.Defaults());
 export const saveConfig = (cfg: AppConfig): Promise<void> =>
   App.SaveConfig(config.Config.createFrom(cfg));

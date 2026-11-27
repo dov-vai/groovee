@@ -60,8 +60,8 @@ export function useAutoSave<T>(value: T | null, save: (v: T) => Promise<boolean>
     timer.current = setTimeout(() => void write(value), SETTLE_MS);
   }, [value, write]);
 
-  // An unsaved edit left when the window closes is lost, as it would have been
-  // with a Save button; it's at most SETTLE_MS old.
+  // Closing the window flushes a pending edit first (App listens for the
+  // "closing" event), so this only cancels the timer on unmount.
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const flush = useCallback(

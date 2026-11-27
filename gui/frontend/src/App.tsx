@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SunIcon } from "@phosphor-icons/react";
 import { Alert, Card, Spinner } from "@heroui/react";
-import { loadConfig, onConfigChanged, saveConfig, type Device } from "./api";
+import { loadConfig, onClosing, onConfigChanged, quit, saveConfig, type Device } from "./api";
 import type { AppConfig, DeviceAddress, DeviceConfig, LayoutConfig, Mode } from "./config";
 import { useAutoSave } from "./hooks/useAutoSave";
 import { useBrightness } from "./hooks/useBrightness";
@@ -146,6 +146,15 @@ export default function App() {
         setCfg(next);
       }),
     [autoSave.adopt],
+  );
+
+  // Closing waits for this: write whatever hasn't been written yet, then go.
+  useEffect(
+    () =>
+      onClosing(() => {
+        void autoSave.flush().finally(() => void quit());
+      }),
+    [autoSave.flush],
   );
 
   const discovery = { devices, error: scanError, scanning };

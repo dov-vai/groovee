@@ -25,6 +25,8 @@ type App struct {
 	// the watcher can tell its own saves from changes made elsewhere (the tray,
 	// the daemon storing the monitor token, a hand edit).
 	written []byte
+	// closing is set once the window has asked the frontend to save and quit.
+	closing bool
 }
 
 func NewApp() *App { return &App{} }
@@ -59,6 +61,25 @@ func (a *App) configFileChanged() {
 		return // half-written or invalid: the next change will say more
 	}
 	wruntime.EventsEmit(a.ctx, "config-changed", cfg)
+}
+
+// closeTimeout bounds how long closing waits for the frontend to save.
+const closeTimeout = 2 * time.Second
+
+// beforeClose holds the window open until the frontend has saved an edit it
+// hasn't written yet (auto-save waits for edits to settle). The frontend saves
+// on "closing" and then calls Quit; if it never does, the window closes anyway
+// after closeTimeout.
+func (a *App) beforeClose(ctx context.Context) (prevent bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closing {
+		return false
+	}
+	a.closing = true
+	wruntime.EventsEmit(ctx, "closing")
+	time.AfterFunc(closeTimeout, func() { wruntime.Quit(ctx) })
+	return true
 }
 
 // GetConfig returns the current config, or defaults if none is saved yet.
