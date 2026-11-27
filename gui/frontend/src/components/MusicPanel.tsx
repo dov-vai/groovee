@@ -49,7 +49,7 @@ export function MusicPanel({
       <ToggleButtonGroup
         isDetached
         aria-label="Music mode"
-        className="grid grid-cols-4 gap-1.5"
+        className="grid w-full grid-cols-4 gap-x-2 gap-y-3 pb-2"
         // Not shown as picked while something else plays: picking it again
         // is how you play it.
         selectedKeys={playing ? [preset.name] : []}
@@ -61,9 +61,19 @@ export function MusicPanel({
         }}
       >
         {presets.map((p) => (
-          <ToggleButton className="h-auto flex-col gap-1 py-2 text-xs" id={p.name} key={p.name}>
-            <span className="text-lg">{ICONS[p.name]}</span>
-            {p.label}
+          // The tile is the icon alone, all the same size; the label sits under
+          // it, outside the tile, and wraps rather than widening the column.
+          <ToggleButton
+            className="group h-auto w-full min-w-0 flex-col items-center gap-1.5 bg-transparent p-0 hover:bg-transparent data-[selected=true]:bg-transparent"
+            id={p.name}
+            key={p.name}
+          >
+            <span className="grid size-12 place-items-center rounded-2xl bg-default text-xl transition-colors group-hover:bg-default-hover group-data-[selected=true]:bg-accent group-data-[selected=true]:text-accent-foreground">
+              {ICONS[p.name]}
+            </span>
+            <span className="text-center text-xs leading-tight whitespace-normal text-muted group-data-[selected=true]:text-foreground">
+              {p.label}
+            </span>
           </ToggleButton>
         ))}
       </ToggleButtonGroup>
