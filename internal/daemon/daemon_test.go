@@ -322,3 +322,48 @@ func TestBlinkReachesThePipeline(t *testing.T) {
 		t.Errorf("pipeline started %d times, want 1 (a blink mustn't restart it)", n)
 	}
 }
+
+// Every applied mode is announced, so the tray can mark it, whoever changed it.
+func TestModeChangesAreAnnounced(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := config.Default()
+	cfg.Device.IP = "127.0.0.1"
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	var starts atomic.Int32
+	modes := make(chan string, 4)
+	d := New()
+	d.OnModeChange(func(m string) { modes <- m })
+	d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
+		return idlePipeline{app.New(cfg, hooks), &starts}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() { runErr <- d.Run(ctx) }()
+	defer func() {
+		cancel()
+		<-runErr
+	}()
+
+	next := func() string {
+		select {
+		case m := <-modes:
+			return m
+		case <-time.After(2 * time.Second):
+			t.Fatal("no mode announced")
+		}
+		return ""
+	}
+	if m := next(); m != "off" {
+		t.Errorf("first announced mode %q, want off", m)
+	}
+	cfg.Mode = "audio"
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if m := next(); m != "audio" {
+		t.Errorf("after switching, announced %q, want audio", m)
+	}
+}

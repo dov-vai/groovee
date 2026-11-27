@@ -66,6 +66,7 @@ type Daemon struct {
 	// couldn't be opened); onBrightness tells the tray about a new level.
 	channel      *ipc.Server
 	onBrightness func(int)
+	onMode       func(string) // tells the tray which mode is running
 
 	// Owned by Run's goroutine; no locking.
 	pipeline pipeline           // the current runner's pipeline
@@ -304,6 +305,19 @@ func (d *Daemon) OnBrightness(f func(int)) {
 	d.mu.Unlock()
 }
 
+// OnModeChange registers f to hear the mode each time a config is applied, so
+// the tray can mark it whoever changed it: the tray, a GUI window, a hand edit.
+// The mode already running, if any, is handed over at once.
+func (d *Daemon) OnModeChange(f func(string)) {
+	d.mu.Lock()
+	d.onMode = f
+	cur, ok := d.applied.Mode, d.hasApplied
+	d.mu.Unlock()
+	if ok {
+		f(cur)
+	}
+}
+
 // brightnessChanged records a new level and announces it: to the tray, and to
 // open GUI windows over the local channel.
 func (d *Daemon) brightnessChanged(percent int) {
@@ -502,7 +516,11 @@ func (d *Daemon) applyConfig(cfg config.Config) {
 	d.mu.Lock()
 	d.applied = cfg
 	d.hasApplied = true
+	notify := d.onMode
 	d.mu.Unlock()
+	if notify != nil {
+		notify(cfg.Mode)
+	}
 
 	if shouldRun(cfg, d.locked, d.sleeping) {
 		d.start(cfg)

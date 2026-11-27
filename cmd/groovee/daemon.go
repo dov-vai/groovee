@@ -62,18 +62,20 @@ func onTrayReady(d *daemon.Daemon) {
 
 	mConfigure := systray.AddMenuItem("Configure…", "Open the configuration window")
 	systray.AddSeparator()
-	mVideo := systray.AddMenuItem("Video sync", "Mirror monitor edges onto the bars")
-	mAudio := systray.AddMenuItem("Audio sync", "React to system audio")
-	mScene := systray.AddMenuItem("Scene", "Play the scene last picked in the configuration window")
-	mOff := systray.AddMenuItem("Off", "Stop syncing")
+	// Checkbox items: the desktop's tray menu only draws a checkmark on items
+	// declared as checkable.
+	mVideo := systray.AddMenuItemCheckbox("Video sync", "Mirror monitor edges onto the bars", false)
+	mAudio := systray.AddMenuItemCheckbox("Audio sync", "React to system audio", false)
+	mScene := systray.AddMenuItemCheckbox("Scene", "Play the scene last picked in the configuration window", false)
+	mOff := systray.AddMenuItemCheckbox("Off", "Stop syncing", false)
 	systray.AddSeparator()
 	addBrightnessMenu(d)
 	systray.AddSeparator()
 	mQuit := systray.AddMenuItem("Quit", "Exit groovee")
 
-	// Reflect the running mode with a checkmark.
-	sync := func() {
-		mode := d.CurrentMode()
+	// Reflect the running mode with a checkmark, kept current by the daemon
+	// announcing each mode it applies, wherever the change came from.
+	sync := func(mode string) {
 		check := func(item *systray.MenuItem, on bool) {
 			if on {
 				item.Check()
@@ -86,13 +88,15 @@ func onTrayReady(d *daemon.Daemon) {
 		check(mScene, mode == "scene")
 		check(mOff, mode != "video" && mode != "audio" && mode != "scene")
 	}
-	sync()
+	d.OnModeChange(sync)
 
 	setMode := func(mode string) {
 		if err := d.SetMode(mode); err != nil {
 			log.Printf("switching to %q: %v", mode, err)
 		}
-		sync()
+		// A switch that failed (Scene before any scene was picked) leaves
+		// the mark on the mode still running.
+		sync(d.CurrentMode())
 	}
 
 	go func() {
