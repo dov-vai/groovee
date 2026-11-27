@@ -48,3 +48,26 @@ func TestMusicNeedsSupport(t *testing.T) {
 		t.Error("music on the H6022 built an effect, want an error")
 	}
 }
+
+// Without per-segment color the device takes one color for all of it.
+func TestColorEffectWholeOnly(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "color"
+	cfg.Device = config.Device{IP: "192.168.1.200", Model: "H6022"}
+	cfg.Color.Segments = []config.SegmentColor{{Color: "#ff0000", Brightness: 100}, {Color: "#00ff00", Brightness: 100}}
+	if _, _, err := colorEffect(cfg); err == nil {
+		t.Error("two segment colors on the H6022 accepted, want an error")
+	}
+	cfg.Color.Segments = cfg.Color.Segments[:1]
+	if n, segs, err := colorEffect(cfg); err != nil || n != 0 || len(segs) != 1 {
+		t.Errorf("one color on the H6022: %d, %v, %v; want 0, one, nil", n, segs, err)
+	}
+	cfg.Device.Model = "H6046"
+	cfg.Color.Segments = make([]config.SegmentColor, 10)
+	for i := range cfg.Color.Segments {
+		cfg.Color.Segments[i] = config.SegmentColor{Color: "#ff0000", Brightness: 100}
+	}
+	if n, _, err := colorEffect(cfg); err != nil || n != 10 {
+		t.Errorf("ten on the H6046: %d, %v; want 10, nil", n, err)
+	}
+}

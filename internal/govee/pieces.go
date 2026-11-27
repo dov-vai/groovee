@@ -38,6 +38,10 @@ type Piece struct {
 	// (SetPieces), the same bit its effects use to pick it; 0 = it can't be
 	// switched on its own.
 	PowerBit byte
+
+	// ColorSegments are this piece's segments as the device's static colors
+	// number them (Features.SegmentColors), bottom to top.
+	ColorSegments []int
 }
 
 var wholePicture = [2]float64{0, 1}

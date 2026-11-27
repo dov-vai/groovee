@@ -31,8 +31,8 @@ func TestPiecesCoverColumns(t *testing.T) {
 
 func TestPiecesH6046(t *testing.T) {
 	want := []Piece{
-		{Name: "Bar 1", Columns: []int{0}, CanLie: true, Side: SideLeft, Crop: [2]float64{47.0 / 162, 83.0 / 162}, PowerBit: 0x01},
-		{Name: "Bar 2", Columns: []int{1}, CanLie: true, Side: SideRight, Crop: [2]float64{86.0 / 162, 122.0 / 162}, PowerBit: 0x10},
+		{Name: "Bar 1", Columns: []int{0}, CanLie: true, Side: SideLeft, Crop: [2]float64{47.0 / 162, 83.0 / 162}, PowerBit: 0x01, ColorSegments: []int{0, 1, 2, 3, 4}},
+		{Name: "Bar 2", Columns: []int{1}, CanLie: true, Side: SideRight, Crop: [2]float64{86.0 / 162, 122.0 / 162}, PowerBit: 0x10, ColorSegments: []int{5, 6, 7, 8, 9}},
 	}
 	if got := PiecesFor("h6046", nil); !reflect.DeepEqual(got, want) {
 		t.Errorf("H6046 pieces = %+v\nwant %+v", got, want)

@@ -65,6 +65,7 @@ export const pieces = async (model: string, layout?: LayoutConfig): Promise<Piec
     side: p.side as Side,
     crop: [p.crop?.[0] ?? 0, p.crop?.[1] ?? 0],
     canSwitch: !!p.canSwitch,
+    colorSegments: p.colorSegments ?? [],
   }));
 
 export const blinkPiece = (ip: string, model: string, layout: LayoutConfig | undefined, piece: number) =>
@@ -119,6 +120,7 @@ export const features = async (model: string): Promise<Features> => {
       colorList: !!p.colorList,
       style: !!p.style,
     })),
+    segmentColors: f.segmentColors ?? 0,
   };
 };
 export const setPower = App.SetPower;
@@ -203,6 +205,11 @@ function normalize(c: config.Config): AppConfig {
       fixedColor: !!c.music?.fixedColor,
       pieceColors: c.music?.pieceColors ?? [],
       colors: c.music?.colors?.length ? c.music.colors : [...RAINBOW],
+    },
+    color: {
+      segments: c.color?.segments?.length
+        ? c.color.segments.map((s) => ({ color: s.color, kelvin: s.kelvin ?? 0, brightness: s.brightness || 100 }))
+        : [{ color: "#ffffff", kelvin: 0, brightness: 100 }],
     },
   };
 }

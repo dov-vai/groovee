@@ -25,6 +25,24 @@ func playDevice(cfg config.Config, c *govee.LANController) error {
 			return err
 		}
 		return c.SetMusic(e)
+	case "color":
+		n, segs, err := colorEffect(cfg)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return c.SetSegmentColors(n, segs)
+		}
+		// One color for the whole device, through the LAN API every model
+		// takes. Streaming would cover it, so that ends first.
+		if err := c.EndStream(); err != nil {
+			return err
+		}
+		if s := segs[0]; s.Kelvin > 0 {
+			return c.SetColorTemperature(s.Kelvin)
+		} else {
+			return c.SetColor(s.Color)
+		}
 	}
 	return fmt.Errorf("mode %q isn't a device effect", cfg.Mode)
 }
@@ -81,4 +99,20 @@ func pieceColors(cfg config.Config, colors []string) []govee.PieceColor {
 		}
 	}
 	return out
+}
+
+// colorEffect is the static color cfg asks for: n segments to color (0 = the
+// model only takes one color for the whole device) and their colors, one entry
+// for all of them or one each.
+func colorEffect(cfg config.Config) (n int, segs []govee.SegmentColor, err error) {
+	n = govee.FeaturesFor(cfg.Device.Model).SegmentColors
+	entries := cfg.Color.Segments
+	if len(entries) != 1 && len(entries) != n {
+		return 0, nil, fmt.Errorf("%s takes 1 color or %d, not %d", cfg.Device.Model, n, len(entries))
+	}
+	for _, e := range entries {
+		c, _ := govee.ParseHex(e.Color)
+		segs = append(segs, govee.SegmentColor{Color: c, Kelvin: e.Kelvin, Brightness: e.Brightness})
+	}
+	return n, segs, nil
 }

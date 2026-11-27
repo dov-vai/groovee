@@ -106,3 +106,39 @@ func TestValidateMusic(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateColor(t *testing.T) {
+	good := Default()
+	good.Mode = "color"
+	good.Device.IP = "192.168.1.200"
+	if err := good.Validate(); err != nil {
+		t.Fatalf("default color: %v", err)
+	}
+	seg := SegmentColor{Color: "#ffffff", Brightness: 100}
+	bad := map[string][]SegmentColor{
+		"no segments":    nil,
+		"17 segments":    make([]SegmentColor, 17),
+		"bad color":      {{Color: "white", Brightness: 100}},
+		"kelvin 1500":    {{Color: "#ffffff", Kelvin: 1500, Brightness: 100}},
+		"kelvin 9500":    {{Color: "#ffffff", Kelvin: 9500, Brightness: 100}},
+		"brightness 0":   {{Color: "#ffffff", Brightness: 0}},
+		"brightness 101": {{Color: "#ffffff", Brightness: 101}},
+	}
+	for name, segs := range bad {
+		cfg := good
+		cfg.Color.Segments = segs
+		if name == "17 segments" {
+			for i := range segs {
+				segs[i] = seg
+			}
+		}
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("%s validated, want an error", name)
+		}
+	}
+	ok := good
+	ok.Color.Segments = []SegmentColor{{Color: "#ffffff", Kelvin: 2000, Brightness: 1}}
+	if err := ok.Validate(); err != nil {
+		t.Errorf("2000 K at 1%%: %v", err)
+	}
+}

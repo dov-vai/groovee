@@ -16,6 +16,9 @@ type PieceInfo struct {
 	Crop   [2]float64 `json:"crop"` // slice of the device picture; {0,0} = no picture
 	// CanSwitch: the piece can be switched on and off on its own.
 	CanSwitch bool `json:"canSwitch"`
+	// ColorSegments are its segments as static colors number them, bottom
+	// to top (see govee.Features.SegmentColors).
+	ColorSegments []int `json:"colorSegments"`
 }
 
 // devicePieces returns the device's layout and pieces, honoring a layout
@@ -36,7 +39,7 @@ func (a *App) Pieces(model string, layout *config.LayoutConfig) []PieceInfo {
 	out := make([]PieceInfo, len(pieces))
 	for i, p := range pieces {
 		out[i] = PieceInfo{Name: p.Name, CanLie: p.CanLie, Side: string(p.Side), Crop: p.Crop,
-			CanSwitch: p.PowerBit != 0}
+			CanSwitch: p.PowerBit != 0, ColorSegments: p.ColorSegments}
 	}
 	return out
 }

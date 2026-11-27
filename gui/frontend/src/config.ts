@@ -46,6 +46,8 @@ export interface PieceInfo {
   crop: [number, number];
   /** Can be switched on and off on its own. */
   canSwitch: boolean;
+  /** Its segments as static colors number them, bottom to top. */
+  colorSegments: number[];
 }
 
 const isHorizontal = (side: Side) => side === "above" || side === "below";
@@ -128,6 +130,20 @@ export interface AppConfig {
   /** The built-in scene "scene" mode plays; absent until one is picked. */
   scene?: SceneConfig;
   music: MusicConfig;
+  color: ColorConfig;
+}
+
+/** A static color: one entry for the whole device, or one per segment. */
+export interface ColorConfig {
+  segments: SegmentColor[];
+}
+
+export interface SegmentColor {
+  color: string;
+  /** > 0: a white temperature (2000-9000 K) instead of color. */
+  kelvin: number;
+  /** 1-100 */
+  brightness: number;
 }
 
 /** The device's own music mode (internal/config Music). */
@@ -146,7 +162,7 @@ export interface MusicConfig {
 }
 
 /** The config sections of the device effects you edit (rather than pick). */
-export type EffectKey = "music";
+export type EffectKey = "music" | "color";
 export type EffectChange = <K extends EffectKey>(
   key: K,
   patch: Partial<AppConfig[K]>,
@@ -157,6 +173,8 @@ export type EffectChange = <K extends EffectKey>(
 /** What a model plays by itself (internal/govee Features). */
 export interface Features {
   musicPresets: MusicPreset[];
+  /** Segments that take a static color of their own; 0 = whole device only. */
+  segmentColors: number;
 }
 
 export interface MusicPreset {

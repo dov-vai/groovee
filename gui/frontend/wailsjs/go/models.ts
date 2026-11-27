@@ -126,6 +126,52 @@ export namespace config {
 	    }
 	}
 	
+	export class SegmentColor {
+	    color: string;
+	    kelvin: number;
+	    brightness: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SegmentColor(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.color = source["color"];
+	        this.kelvin = source["kelvin"];
+	        this.brightness = source["brightness"];
+	    }
+	}
+	export class Color {
+	    segments: SegmentColor[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Color(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.segments = this.convertValues(source["segments"], SegmentColor);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Music {
 	    preset: string;
 	    sensitivity: number;
@@ -296,6 +342,7 @@ export namespace config {
 	    layout?: LayoutConfig;
 	    scene?: Scene;
 	    music: Music;
+	    color: Color;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -312,6 +359,7 @@ export namespace config {
 	        this.layout = this.convertValues(source["layout"], LayoutConfig);
 	        this.scene = this.convertValues(source["scene"], Scene);
 	        this.music = this.convertValues(source["music"], Music);
+	        this.color = this.convertValues(source["color"], Color);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -332,6 +380,7 @@ export namespace config {
 		    return a;
 		}
 	}
+	
 	
 	
 	
@@ -382,6 +431,7 @@ export namespace govee {
 	}
 	export class Features {
 	    musicPresets: MusicPreset[];
+	    segmentColors: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Features(source);
@@ -390,6 +440,7 @@ export namespace govee {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.musicPresets = this.convertValues(source["musicPresets"], MusicPreset);
+	        this.segmentColors = source["segmentColors"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -421,6 +472,7 @@ export namespace main {
 	    side: string;
 	    crop: number[];
 	    canSwitch: boolean;
+	    colorSegments: number[];
 	
 	    static createFrom(source: any = {}) {
 	        return new PieceInfo(source);
@@ -433,6 +485,7 @@ export namespace main {
 	        this.side = source["side"];
 	        this.crop = source["crop"];
 	        this.canSwitch = source["canSwitch"];
+	        this.colorSegments = source["colorSegments"];
 	    }
 	}
 	export class Product {

@@ -1,4 +1,4 @@
-import { MusicNotesIcon, SparkleIcon } from "@phosphor-icons/react";
+import { MusicNotesIcon, PaletteIcon, SparkleIcon } from "@phosphor-icons/react";
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { features as loadFeatures, pieces as loadPieces } from "../api";
@@ -13,6 +13,7 @@ import {
   type SceneConfig,
   type Side,
 } from "../config";
+import { type ColorPiece, ColorPanel } from "./ColorPanel";
 import { MusicPanel } from "./MusicPanel";
 import { ScenePanel } from "./ScenePanel";
 
@@ -37,7 +38,7 @@ export interface LabelledPiece {
 
 const SIDE_LABEL: Record<Side, string> = { left: "Left", above: "Top", below: "Bottom", right: "Right" };
 
-const NO_FEATURES: Features = { musicPresets: [] };
+const NO_FEATURES: Features = { musicPresets: [], segmentColors: 0 };
 
 export function DevicePanel({
   cfg,
@@ -66,7 +67,29 @@ export function DevicePanel({
     .filter(({ p }) => p.canSwitch)
     .map(({ p, index }) => ({ index, label: `${SIDE_LABEL[placements[index].side]} · ${p.name}` }));
 
+  const segmentPieces: ColorPiece[] = pieces
+    .map((p, index) => ({
+      label: `${SIDE_LABEL[placements[index].side]} · ${p.name}`,
+      segments: p.colorSegments,
+      placement: placements[index],
+    }))
+    .filter((p) => p.segments.length > 0);
+
+  // In the Govee app's order: Color, Scenes, Music, then DIY.
   const subTabs: SubTab[] = [
+    {
+      id: "color",
+      name: "Color",
+      icon: <PaletteIcon />,
+      panel: (
+        <ColorPanel
+          color={cfg.color}
+          pieces={segmentPieces}
+          segmentCount={features.segmentColors}
+          onChange={(patch) => onEffectChange("color", patch)}
+        />
+      ),
+    },
     {
       id: "scene",
       name: "Scenes",
@@ -131,6 +154,8 @@ function playing(cfg: AppConfig, features: Features): string {
   switch (cfg.mode) {
     case "scene":
       return `Playing: ${cfg.scene?.name ?? "a scene"}`;
+    case "color":
+      return cfg.color.segments.length > 1 ? "Playing: Color · per segment" : "Playing: Color";
     case "music": {
       const p = features.musicPresets.find((p) => p.name === cfg.music.preset);
       return `Playing: Music · ${p?.label ?? cfg.music.preset}`;

@@ -27,6 +27,21 @@ type Config struct {
 	Layout     *LayoutConfig `json:"layout,omitempty"` // optional geometry override
 	Scene      *Scene        `json:"scene,omitempty"`  // the built-in scene "scene" mode plays
 	Music      Music         `json:"music"`            // what "music" mode plays
+	Color      Color         `json:"color"`            // what "color" mode shows
+}
+
+// Color is a static color the device shows by itself: one entry for the whole
+// device, or one per segment (govee.FeaturesFor's SegmentColors).
+type Color struct {
+	Segments []SegmentColor `json:"segments"`
+}
+
+// SegmentColor is one segment's color. Kelvin > 0 makes it a white
+// temperature instead (2000-9000 K).
+type SegmentColor struct {
+	Color      string `json:"color"`
+	Kelvin     int    `json:"kelvin"`
+	Brightness int    `json:"brightness"` // 1-100
 }
 
 // Music is the device's own music mode: it listens through its microphone.
@@ -65,6 +80,8 @@ func (c Config) DeviceEffect() any {
 		return c.Scene
 	case "music":
 		return c.Music
+	case "color":
+		return c.Color
 	}
 	return nil
 }
@@ -228,6 +245,7 @@ func Default() Config {
 			Sensitivity: 50,
 			Colors:      append([]string(nil), RainbowColors...),
 		},
+		Color: Color{Segments: []SegmentColor{{Color: "#ffffff", Brightness: 100}}},
 	}
 }
 
@@ -317,7 +335,7 @@ func SaveTo(path string, cfg Config) error {
 // Validate reports whether the config can be built into a running pipeline.
 func (c Config) Validate() error {
 	switch c.Mode {
-	case "off", "video", "audio", "scene", "music":
+	case "off", "video", "audio", "scene", "music", "color":
 	default:
 		return fmt.Errorf("unknown mode %q", c.Mode)
 	}
@@ -348,6 +366,11 @@ func (c Config) Validate() error {
 	if c.Mode == "music" {
 		if err := c.Music.validate(); err != nil {
 			return fmt.Errorf("music: %w", err)
+		}
+	}
+	if c.Mode == "color" {
+		if err := c.Color.validate(); err != nil {
+			return fmt.Errorf("color: %w", err)
 		}
 	}
 	for i, p := range c.Device.Placement {
@@ -398,6 +421,24 @@ func validColors(colors []string) error {
 	for _, c := range colors {
 		if _, ok := govee.ParseHex(c); !ok {
 			return fmt.Errorf("bad color %q", c)
+		}
+	}
+	return nil
+}
+
+func (c Color) validate() error {
+	if n := len(c.Segments); n < 1 || n > govee.MaxSegmentColors {
+		return fmt.Errorf("%d segments, want 1-%d", n, govee.MaxSegmentColors)
+	}
+	for i, s := range c.Segments {
+		if _, ok := govee.ParseHex(s.Color); !ok {
+			return fmt.Errorf("segment %d: bad color %q", i, s.Color)
+		}
+		if s.Kelvin != 0 && (s.Kelvin < 2000 || s.Kelvin > 9000) {
+			return fmt.Errorf("segment %d: %d K out of 2000-9000", i, s.Kelvin)
+		}
+		if s.Brightness < 1 || s.Brightness > 100 {
+			return fmt.Errorf("segment %d: brightness %d out of 1-100", i, s.Brightness)
 		}
 	}
 	return nil

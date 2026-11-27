@@ -6,6 +6,9 @@ package govee
 // color through the LAN API, which every LAN model takes).
 type Features struct {
 	MusicPresets []MusicPreset `json:"musicPresets"`
+	// SegmentColors is how many segments take a static color of their own
+	// (SetSegmentColors); 0 = only one color for the whole device.
+	SegmentColors int `json:"segmentColors"`
 }
 
 var features = map[string]Features{
@@ -21,6 +24,7 @@ var features = map[string]Features{
 			{Name: "rainbowCircle", Label: "Rainbow Circle", ID: 0x51, ColorList: true},
 			{Name: "shiny", Label: "Shiny", ID: 0x52, ColorList: true},
 		},
+		SegmentColors: 10, // five per bar; see each piece's ColorSegments
 	},
 }
 
