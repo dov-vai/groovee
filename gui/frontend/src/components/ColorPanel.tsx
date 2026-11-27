@@ -2,7 +2,7 @@ import { Button, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { useState } from "react";
 import type { ColorConfig, Placement, SegmentColor, Side } from "../config";
 import { ColorInput } from "./ColorInput";
-import { Hint, SliderRow, SwitchRow, cx } from "./ui";
+import { Hint, Row, SliderRow, SwitchRow, cx } from "./ui";
 
 // A static color the device shows by itself: one for the whole device, or
 // one per segment, each with its own brightness.
@@ -106,7 +106,7 @@ export function ColorPanel({
         <>
           <SwitchRow
             checked={shown.kelvin > 0}
-            label="White temperature"
+            label="Temperature"
             onChange={(on) => apply({ kelvin: on ? 4000 : 0 })}
           />
           {shown.kelvin > 0 ? (
@@ -120,10 +120,11 @@ export function ColorPanel({
               onChange={(kelvin) => apply({ kelvin })}
             />
           ) : (
-            <div className="flex items-center justify-between py-1.5 text-sm">
-              <span>Color</span>
-              <ColorInput label="Color" value={shown.color} onChange={(c) => apply({ color: c, kelvin: 0 })} />
-            </div>
+            <Row label="Color">
+              <div>
+                <ColorInput label="Color" value={shown.color} onChange={(c) => apply({ color: c, kelvin: 0 })} />
+              </div>
+            </Row>
           )}
           {perSegment && (
             <SliderRow

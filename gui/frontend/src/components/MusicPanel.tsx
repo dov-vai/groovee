@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import { MAX_COLORS, type MusicConfig, type MusicPreset } from "../config";
 import { ColorInput, ColorList } from "./ColorInput";
 import { type LabelledPiece } from "./DevicePanel";
-import { SectionHeading, SliderRow, SwitchRow } from "./ui";
+import { Row, SectionHeading, SliderRow, SwitchRow } from "./ui";
 
 // The device's music mode: the bars listen through their own microphone, so
 // it works with no PC audio at all (a room, a TV).
@@ -106,19 +106,20 @@ export function MusicPanel({
             />
             {music.fixedColor &&
               pieces.map(({ index, label }) => (
-                <div className="flex items-center justify-between py-1 text-sm" key={index}>
-                  <span>{label}</span>
-                  <ColorInput
-                    label={label}
-                    value={music.pieceColors[index] ?? "#ff0000"}
-                    onChange={(c) => {
-                      const pieceColors = [...music.pieceColors];
-                      for (let i = 0; i <= index; i++) pieceColors[i] ??= "#ff0000";
-                      pieceColors[index] = c;
-                      onChange({ pieceColors });
-                    }}
-                  />
-                </div>
+                <Row key={index} label={label}>
+                  <div>
+                    <ColorInput
+                      label={label}
+                      value={music.pieceColors[index] ?? "#ff0000"}
+                      onChange={(c) => {
+                        const pieceColors = [...music.pieceColors];
+                        for (let i = 0; i <= index; i++) pieceColors[i] ??= "#ff0000";
+                        pieceColors[index] = c;
+                        onChange({ pieceColors });
+                      }}
+                    />
+                  </div>
+                </Row>
               ))}
           </>
         )

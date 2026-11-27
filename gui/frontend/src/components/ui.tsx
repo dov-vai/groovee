@@ -24,7 +24,8 @@ import {
 
 export const cx = (...classes: (string | false | undefined)[]) => classes.filter(Boolean).join(" ");
 
-const LABEL = "flex min-w-0 items-center gap-2 text-sm text-muted";
+// Medium weight to match HeroUI's own slider and switch labels, which set it.
+const LABEL = "flex min-w-0 items-center gap-2 text-sm font-medium text-muted";
 const ROW = "grid grid-cols-[7.5rem_1fr] items-center gap-x-3";
 
 /** Panel is a card of settings: an icon-led title, an optional control on the
