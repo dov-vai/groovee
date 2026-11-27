@@ -54,6 +54,9 @@ func onTrayReady(d *daemon.Daemon) {
 	systray.SetIcon(assets.TrayIcon)
 	systray.SetTitle("")
 	setTrayTooltip(0)
+	// Every new level reaches the tooltip, whoever set it: the scroll and
+	// presets here, a GUI window, or the device itself.
+	d.OnBrightness(setTrayTooltip)
 	// Reading the level costs a UDP round trip, so don't make the menu wait.
 	go setTrayTooltip(d.Brightness())
 
@@ -172,12 +175,9 @@ func newScrollHandler(d *daemon.Daemon) func(delta int32, orientation string) {
 			if notches == 0 {
 				continue
 			}
-			pct, err := d.AdjustBrightness(notches * brightnessStep)
-			if err != nil {
+			if _, err := d.AdjustBrightness(notches * brightnessStep); err != nil {
 				log.Printf("adjusting brightness: %v", err)
-				continue
 			}
-			setTrayTooltip(pct)
 		}
 	}()
 
@@ -212,9 +212,7 @@ func addBrightnessMenu(d *daemon.Daemon) {
 			for range item.ClickedCh {
 				if err := d.SetBrightness(pct); err != nil {
 					log.Printf("setting brightness to %d%%: %v", pct, err)
-					continue
 				}
-				setTrayTooltip(pct)
 			}
 		}(item, pct)
 	}

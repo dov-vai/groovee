@@ -23,6 +23,7 @@ import (
 	"github.com/dov-vai/groovee/internal/app"
 	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/ipc"
 	"github.com/dov-vai/groovee/internal/mathx"
 	"github.com/dov-vai/groovee/internal/screen"
 	"github.com/dov-vai/groovee/internal/session"
@@ -60,6 +61,10 @@ type Daemon struct {
 	applied    config.Config // config currently running
 	hasApplied bool          // whether applied has been set yet
 	brightness int           // last level we set, 0 = not known yet
+	// channel is the local socket open GUI windows connect to (nil if it
+	// couldn't be opened); onBrightness tells the tray about a new level.
+	channel      *ipc.Server
+	onBrightness func(int)
 
 	// Owned by Run's goroutine; no locking.
 	pipeline pipeline           // the current runner's pipeline
@@ -99,6 +104,17 @@ func (d *Daemon) Run(ctx context.Context) error {
 	d.mu.Lock()
 	d.ctx = ctx
 	d.mu.Unlock()
+
+	// The local channel to open GUI windows. Without it everything still
+	// works; windows just talk to the device directly.
+	if ch, err := ipc.Listen(ipc.Path(), d.handleMessage); err != nil {
+		log.Printf("local channel unavailable: %v", err)
+	} else {
+		defer ch.Close()
+		d.mu.Lock()
+		d.channel = ch
+		d.mu.Unlock()
+	}
 
 	path, err := config.Path()
 	if err != nil {
@@ -268,10 +284,41 @@ func (d *Daemon) SetBrightness(percent int) error {
 	if err := c.SetBrightness(percent); err != nil {
 		return err
 	}
+	d.brightnessChanged(percent)
+	return nil
+}
+
+// OnBrightness registers f to hear about every new brightness level (the tray
+// shows it), whoever set it: the tray, a GUI window, or the device itself.
+func (d *Daemon) OnBrightness(f func(int)) {
+	d.mu.Lock()
+	d.onBrightness = f
+	d.mu.Unlock()
+}
+
+// brightnessChanged records a new level and announces it: to the tray, and to
+// open GUI windows over the local channel.
+func (d *Daemon) brightnessChanged(percent int) {
 	d.mu.Lock()
 	d.brightness = percent
+	ch, notify := d.channel, d.onBrightness
 	d.mu.Unlock()
-	return nil
+	if ch != nil {
+		ch.Broadcast(ipc.Message{Type: ipc.TypeBrightness, Brightness: percent})
+	}
+	if notify != nil {
+		notify(percent)
+	}
+}
+
+// handleMessage serves a request from a GUI window.
+func (d *Daemon) handleMessage(m ipc.Message) {
+	switch m.Type {
+	case ipc.TypeBrightness:
+		if err := d.SetBrightness(m.Brightness); err != nil {
+			log.Printf("setting brightness for a window: %v", err)
+		}
+	}
 }
 
 // AdjustBrightness nudges the brightness by delta percentage points and returns
@@ -344,8 +391,11 @@ func (d *Daemon) RefreshBrightness() int {
 		return 0
 	}
 	d.mu.Lock()
-	d.brightness = pct
+	changed := d.brightness != pct
 	d.mu.Unlock()
+	if changed {
+		d.brightnessChanged(pct) // changed outside groovee: tell everyone
+	}
 	return pct
 }
 

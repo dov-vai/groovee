@@ -2,12 +2,14 @@ package daemon
 
 import (
 	"context"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/dov-vai/groovee/internal/app"
 	"github.com/dov-vai/groovee/internal/config"
+	"github.com/dov-vai/groovee/internal/ipc"
 )
 
 // TestPowerOffOnExit covers when leaving takes the lights with it. Exiting is
@@ -189,5 +191,73 @@ func TestShouldRunSceneOnLock(t *testing.T) {
 	cfg.Session.OnLock = config.OnLockOff
 	if shouldRun(cfg, true, false) {
 		t.Error("scene with onLock off kept running on lock, want it stopped")
+	}
+}
+
+// Daemons in these tests must never take the real daemon's socket: give the
+// whole package its own runtime directory.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "groovee-daemon-test-")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("XDG_RUNTIME_DIR", dir)
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// A window asking for a brightness gets it set and announced back, and a
+// change made from the tray is announced to the window too.
+func TestBrightnessOverTheChannel(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := config.Default()
+	cfg.Device.IP = "127.0.0.1" // brightness commands go nowhere
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	d := New()
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() { runErr <- d.Run(ctx) }()
+	defer func() {
+		cancel()
+		<-runErr
+	}()
+
+	var c *ipc.Client
+	waitFor(t, "the daemon's socket", func() bool {
+		var err error
+		c, err = ipc.Dial(ipc.Path())
+		return err == nil
+	})
+	defer c.Close()
+
+	next := func() ipc.Message {
+		select {
+		case m := <-c.Messages():
+			return m
+		case <-time.After(2 * time.Second):
+			t.Fatal("no announcement")
+		}
+		return ipc.Message{}
+	}
+
+	if err := c.Send(ipc.Message{Type: ipc.TypeBrightness, Brightness: 55}); err != nil {
+		t.Fatal(err)
+	}
+	if m := next(); m.Type != ipc.TypeBrightness || m.Brightness != 55 {
+		t.Errorf("after asking for 55%%, announced %+v", m)
+	}
+	if got := d.Brightness(); got != 55 {
+		t.Errorf("daemon's brightness = %d, want 55", got)
+	}
+
+	if err := d.SetBrightness(30); err != nil { // as the tray does
+		t.Fatal(err)
+	}
+	if m := next(); m.Brightness != 30 {
+		t.Errorf("after the tray set 30%%, announced %+v", m)
 	}
 }
