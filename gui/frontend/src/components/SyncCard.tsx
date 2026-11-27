@@ -10,6 +10,7 @@ import {
 } from "../config";
 import { AudioPanel } from "./AudioPanel";
 import { DevicePanel } from "./DevicePanel";
+import { AutoHeight } from "./ui";
 import { VideoPanel } from "./VideoPanel";
 
 /** The card's tabs: groovee streams (Video, Audio), or the device plays its own
@@ -63,15 +64,18 @@ export function SyncCard({
 
       {/* Square on top, where the tabs meet it. */}
       <Card className="rounded-t-none p-4">
-        <Tabs.Panel id="video">
-          <VideoPanel video={cfg.video} onChange={onVideoChange} />
-        </Tabs.Panel>
-        <Tabs.Panel id="audio">
-          <AudioPanel audio={cfg.audio} onChange={onAudioChange} />
-        </Tabs.Panel>
-        <Tabs.Panel id="device">
-          <DevicePanel cfg={cfg} onEffectChange={onEffectChange} onScenePick={onScenePick} />
-        </Tabs.Panel>
+        {/* Eases every height change in here: tabs, sub-tabs, categories. */}
+        <AutoHeight>
+          <Tabs.Panel id="video">
+            <VideoPanel video={cfg.video} onChange={onVideoChange} />
+          </Tabs.Panel>
+          <Tabs.Panel id="audio">
+            <AudioPanel audio={cfg.audio} onChange={onAudioChange} />
+          </Tabs.Panel>
+          <Tabs.Panel id="device">
+            <DevicePanel cfg={cfg} onEffectChange={onEffectChange} onScenePick={onScenePick} />
+          </Tabs.Panel>
+        </AutoHeight>
       </Card>
     </Tabs>
   );

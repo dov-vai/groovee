@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { InfoIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
   Button,
@@ -432,3 +432,47 @@ export const PlayingDot = () => (
     <span className="sr-only">(playing)</span>
   </span>
 );
+
+/** How long AutoHeight takes to reach a new height. */
+const HEIGHT_MS = 200;
+
+/** AutoHeight eases its content's height changes instead of snapping to them:
+ *  switching to a shorter tab would otherwise shrink the page at once, and the
+ *  window, scrolled down, would jump to catch up. CSS can't transition to
+ *  height: auto in WebKitGTK, so the content's height is watched and set
+ *  explicitly. It clips only while moving, so rings and shadows at the edges
+ *  aren't cut off once it settles. */
+export function AutoHeight({ children }: { children: ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number>();
+  const [moving, setMoving] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      const next = el.offsetHeight;
+      setHeight((cur) => {
+        // With reduced motion nothing animates, so no transitionend would
+        // come to stop the clipping.
+        const animates = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (cur !== undefined && cur !== next && animates) setMoving(true);
+        return next;
+      });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      className="motion-safe:transition-[height] motion-safe:ease-out"
+      style={{ height, overflow: moving ? "hidden" : undefined, transitionDuration: `${HEIGHT_MS}ms` }}
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget) setMoving(false);
+      }}
+    >
+      <div ref={inner}>{children}</div>
+    </div>
+  );
+}
