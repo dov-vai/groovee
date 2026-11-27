@@ -87,6 +87,16 @@
   }
 }
 
+/* HeroUI breaks tooltip text at any letter (word-break: break-all), so a
+   wrapped line can end mid-word. Wrap between whole words, hyphenating only a
+   word too long for a line. Unlayered, so it wins over HeroUI's rule whichever
+   layer that sits in. */
+.tooltip {
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
 @keyframes glow-breathe {
   0%,
   100% {
