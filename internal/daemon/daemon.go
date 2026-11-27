@@ -80,6 +80,61 @@ type Daemon struct {
 	// answer. It starts false: the daemon switches the lights off when it exits
 	// and the device remembers that across a restart.
 	lightsOn bool
+	// userOff is set while the person has switched the lights off with the
+	// power switch: the mode is kept but nothing runs, and lock, unlock and
+	// resume leave it so. Picking something to play clears it; it isn't
+	// stored, so a daemon restart forgets it.
+	userOff bool
+
+	// lights sends one-off device commands; sessionEvents watches lock and
+	// sleep. Both are replaced in tests.
+	lights        lights
+	sessionEvents func(context.Context) (<-chan session.Event, error)
+	powers        chan bool // power switch requests from GUI windows
+}
+
+// lights is how the daemon sends one-off commands to the device, outside the
+// running pipeline.
+type lights interface {
+	SetPower(cfg config.Config, on bool) error
+	SetPieces(cfg config.Config, mask byte) error
+}
+
+// lanLights sends them over the LAN, binding an ephemeral port each time so
+// they never contend for :4002.
+type lanLights struct{}
+
+func (lanLights) controller(cfg config.Config) (*govee.LANController, error) {
+	return govee.NewLANController(
+		govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
+		govee.WithListenPort(0),
+	)
+}
+
+func (l lanLights) SetPower(cfg config.Config, on bool) error {
+	c, err := l.controller(cfg)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.SetPower(on)
+}
+
+func (l lanLights) SetPieces(cfg config.Config, mask byte) error {
+	c, err := l.controller(cfg)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.SetPieces(mask)
+}
+
+func watchSession(ctx context.Context) (<-chan session.Event, error) {
+	w, err := session.Watch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return w.C, nil
 }
 
 // pipeline is what the daemon runs: app.Pipeline, as far as the daemon needs.
@@ -94,7 +149,11 @@ func New() *Daemon {
 	return &Daemon{
 		reloads: make(chan chan struct{}, 8),
 		blinks:  make(chan []int, 4),
-		tokens:  make(chan string, 4),
+		powers:  make(chan bool, 4),
+		lights:  lanLights{},
+
+		sessionEvents: watchSession,
+		tokens:        make(chan string, 4),
 		newPipeline: func(cfg config.Config, hooks app.Hooks) pipeline {
 			return app.New(cfg, hooks)
 		},
@@ -154,11 +213,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 
 	// A nil channel blocks forever in select, so a desktop with no lock or sleep
 	// signals simply never takes that branch.
-	var events <-chan session.Event
-	if w, err := session.Watch(ctx); err != nil {
+	events, err := d.sessionEvents(ctx)
+	if err != nil {
 		log.Printf("session events unavailable, lights stay as-is on lock/sleep: %v", err)
-	} else {
-		events = w.C
 	}
 
 	var timer *time.Timer
@@ -202,6 +259,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if ack != nil {
 				close(ack)
 			}
+
+		case on := <-d.powers:
+			d.handlePower(on)
 
 		case segments := <-d.blinks:
 			// Off the loop: handing the blink to a stream can wait a frame,
@@ -368,6 +428,11 @@ func (d *Daemon) handleMessage(m ipc.Message) {
 		if err := d.SetBrightness(m.Brightness); err != nil {
 			log.Printf("setting brightness for a window: %v", err)
 		}
+	case ipc.TypePower:
+		select {
+		case d.powers <- m.On: // the pipeline and power state belong to Run's loop
+		default:
+		}
 	case ipc.TypeBlink:
 		select {
 		case d.blinks <- m.Segments: // the pipeline belongs to Run's loop
@@ -525,6 +590,18 @@ func (d *Daemon) reload() {
 	if same {
 		return
 	}
+	d.mu.Lock()
+	prev, had := d.applied, d.hasApplied
+	d.mu.Unlock()
+	if had && !d.userOff {
+		// A piece switched on or off: whatever plays, it's one command.
+		oldMask, _ := prev.PieceMask()
+		if mask, ok := cfg.PieceMask(); ok && mask != oldMask {
+			if err := d.lights.SetPieces(cfg, mask); err != nil {
+				log.Printf("switching pieces: %v", err)
+			}
+		}
+	}
 	if d.pipeline != nil && d.pipeline.Apply(cfg) {
 		log.Printf("config changed → applied to the running mode %q", cfg.Mode)
 		d.mu.Lock()
@@ -542,6 +619,10 @@ func (d *Daemon) reload() {
 func (d *Daemon) applyConfig(cfg config.Config) {
 	d.stop()
 	d.mu.Lock()
+	prev, had := d.applied, d.hasApplied
+	if d.userOff && had && picked(prev, cfg) {
+		d.userOff = false // picking something to play switches the lights on
+	}
 	d.applied = cfg
 	d.hasApplied = true
 	notify := d.onMode
@@ -550,9 +631,84 @@ func (d *Daemon) applyConfig(cfg config.Config) {
 		notify(cfg.Mode)
 	}
 
-	if shouldRun(cfg, d.locked, d.sleeping) {
+	if d.wantRun(cfg) {
 		d.start(cfg)
 	}
+}
+
+// picked reports whether next picks something to play over prev: another
+// mode (other than off), or a different effect in a device mode.
+func picked(prev, next config.Config) bool {
+	if next.Mode == "off" {
+		return false
+	}
+	if next.Mode != prev.Mode {
+		return true
+	}
+	return config.IsDeviceMode(next.Mode) && !reflect.DeepEqual(prev.Scene, next.Scene)
+}
+
+// wantRun reports whether cfg's pipeline belongs running now: the session
+// allows it and the person hasn't switched the lights off.
+func (d *Daemon) wantRun(cfg config.Config) bool {
+	return !d.userOff && shouldRun(cfg, d.locked, d.sleeping)
+}
+
+// handlePower applies the power switch. Off parks whatever runs, keeping the
+// mode; on resumes it. Runs on Run's goroutine.
+func (d *Daemon) handlePower(on bool) {
+	d.mu.Lock()
+	cfg, ok := d.applied, d.hasApplied
+	d.mu.Unlock()
+	if !ok {
+		return
+	}
+	if !on {
+		d.userOff = true
+		d.stop() // let the pipeline leave streaming mode before the lights go out
+		if err := d.setPower(cfg, false); err != nil {
+			log.Printf("powering the lights off: %v", err)
+		}
+		d.lightsOn = false
+		return
+	}
+	d.userOff = false
+	if !drivesLights(cfg) {
+		// Mode off runs nothing that would switch them on, so do it here.
+		if err := d.setPower(cfg, true); err != nil {
+			log.Printf("powering the lights on: %v", err)
+		}
+		d.lightsOn = true
+	}
+	if d.cancel == nil && d.wantRun(cfg) {
+		d.start(cfg) // switches the lights on when they're off
+	}
+}
+
+// setPower switches the lights on or off and tells open windows. A power-on
+// also switches back off any piece that was: the device forgets that on every
+// power cycle.
+func (d *Daemon) setPower(cfg config.Config, on bool) error {
+	if cfg.Device.IP == "" {
+		return nil
+	}
+	if err := d.lights.SetPower(cfg, on); err != nil {
+		return err
+	}
+	if on {
+		if mask, ok := cfg.PieceMask(); ok {
+			if err := d.lights.SetPieces(cfg, mask); err != nil {
+				log.Printf("switching pieces: %v", err)
+			}
+		}
+	}
+	d.mu.Lock()
+	ch := d.channel
+	d.mu.Unlock()
+	if ch != nil {
+		ch.Broadcast(ipc.Message{Type: ipc.TypePower, On: on})
+	}
+	return nil
 }
 
 // handleSession folds a lock/sleep transition into the pipeline state. Done must
@@ -610,13 +766,13 @@ func (d *Daemon) syncSession() {
 		return
 	}
 
-	want := shouldRun(cfg, d.locked, d.sleeping)
+	want := d.wantRun(cfg)
 	if want == (d.cancel != nil) {
 		return
 	}
 	if !want {
 		d.stop() // let the pipeline leave streaming mode before the lights go out
-		if err := setPower(cfg, false); err != nil {
+		if err := d.setPower(cfg, false); err != nil {
 			log.Printf("powering the lights off: %v", err)
 		}
 		d.lightsOn = false
@@ -649,23 +805,6 @@ func shouldRun(cfg config.Config, locked, sleeping bool) bool {
 	default: // config.OnLockOff
 		return false
 	}
-}
-
-// setPower sends a one-off power command, binding an ephemeral port so it never
-// contends for :4002. It's a no-op when no device is configured.
-func setPower(cfg config.Config, on bool) error {
-	if cfg.Device.IP == "" {
-		return nil
-	}
-	c, err := govee.NewLANController(
-		govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
-		govee.WithListenPort(0),
-	)
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	return c.SetPower(on)
 }
 
 // start launches the pipeline for cfg under a fresh cancellable context, which
@@ -721,7 +860,7 @@ func (d *Daemon) supervise(ctx context.Context, p pipeline, cfg config.Config, r
 		// network is often not back yet, and streaming to a device we failed to
 		// switch on would leave the bars dark with everything looking healthy.
 		if restorePower {
-			if err := setPower(cfg, true); err != nil {
+			if err := d.setPower(cfg, true); err != nil {
 				log.Printf("powering the lights on: %v", err)
 			} else {
 				restorePower = false
@@ -826,7 +965,7 @@ func (d *Daemon) shutdown() {
 	if !ok || !d.lightsOn || !powerOffOnExit(cfg) {
 		return
 	}
-	if err := setPower(cfg, false); err != nil {
+	if err := d.setPower(cfg, false); err != nil {
 		log.Printf("powering the lights off on exit: %v", err)
 	}
 }

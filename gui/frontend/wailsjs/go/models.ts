@@ -216,6 +216,7 @@ export namespace config {
 	    side: string;
 	    lying: boolean;
 	    reversed: boolean;
+	    off?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Placement(source);
@@ -226,6 +227,7 @@ export namespace config {
 	        this.side = source["side"];
 	        this.lying = source["lying"];
 	        this.reversed = source["reversed"];
+	        this.off = source["off"];
 	    }
 	}
 	export class Device {
@@ -345,6 +347,7 @@ export namespace main {
 	    canLie: boolean;
 	    side: string;
 	    crop: number[];
+	    canSwitch: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new PieceInfo(source);
@@ -356,6 +359,7 @@ export namespace main {
 	        this.canLie = source["canLie"];
 	        this.side = source["side"];
 	        this.crop = source["crop"];
+	        this.canSwitch = source["canSwitch"];
 	    }
 	}
 	export class Product {

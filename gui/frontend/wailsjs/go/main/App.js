@@ -26,6 +26,10 @@ export function DeviceImage(arg1) {
   return window['go']['main']['App']['DeviceImage'](arg1);
 }
 
+export function DeviceOn(arg1) {
+  return window['go']['main']['App']['DeviceOn'](arg1);
+}
+
 export function Discover() {
   return window['go']['main']['App']['Discover']();
 }
@@ -64,4 +68,8 @@ export function Scenes(arg1) {
 
 export function SetBrightness(arg1, arg2) {
   return window['go']['main']['App']['SetBrightness'](arg1, arg2);
+}
+
+export function SetPower(arg1, arg2) {
+  return window['go']['main']['App']['SetPower'](arg1, arg2);
 }

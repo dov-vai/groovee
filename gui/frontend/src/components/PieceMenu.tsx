@@ -20,10 +20,13 @@ export function PieceMenu({
   onSide,
   onChange,
   onBlink,
+  isLastOn,
 }: {
   piece: PieceInfo;
   subtitle: string;
   placement: Placement;
+  /** The only piece still on: switching it off is the power switch's job. */
+  isLastOn: boolean;
   /** Moving to a side also picks that side's default orientation. */
   onSide: (side: Side) => void;
   onChange: (patch: Partial<Placement>) => void;
@@ -51,6 +54,24 @@ export function PieceMenu({
         <p className="text-sm font-semibold">{piece.name}</p>
         <p className="text-xs text-muted">{subtitle}</p>
       </div>
+
+      {piece.canSwitch && (
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <SwitchRow
+              checked={!placement.off}
+              disabled={!placement.off && isLastOn}
+              label="On"
+              onChange={(on) => onChange({ off: !on })}
+            />
+          </div>
+          <InfoTip>
+            {!placement.off && isLastOn
+              ? "Use the power switch to turn everything off."
+              : "Switches just this light off. It stays dark whatever plays, syncing included."}
+          </InfoTip>
+        </div>
+      )}
 
       <Choice
         label="Side"
@@ -89,10 +110,18 @@ export function PieceMenu({
         </>
       )}
 
-      <Button className="mt-2" isPending={blinking} size="sm" variant="outline" onPress={() => void blink()}>
+      <Button
+        className="mt-2"
+        isDisabled={placement.off}
+        isPending={blinking}
+        size="sm"
+        variant="outline"
+        onPress={() => void blink()}
+      >
         {blinking && <Spinner color="current" size="sm" />}
         Blink this light
       </Button>
+      {placement.off && <p className="text-xs text-muted">This light is switched off.</p>}
       {blinkError && <p className="text-xs text-danger">{blinkError}</p>}
     </div>
   );

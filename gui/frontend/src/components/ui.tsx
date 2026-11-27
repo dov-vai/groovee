@@ -278,15 +278,17 @@ export function SwitchRow({
   label,
   description,
   checked,
+  disabled,
   onChange,
 }: {
   label: ReactNode;
   description?: ReactNode;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <Switch className="w-full py-1.5" isSelected={checked} onChange={onChange}>
+    <Switch className="w-full py-1.5" isDisabled={disabled} isSelected={checked} onChange={onChange}>
       <Switch.Content className={cx(ROW, "w-full text-sm")}>
         <span className={LABEL}>{label}</span>
         <span className="flex items-center gap-3">

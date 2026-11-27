@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"sync/atomic"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/dov-vai/groovee/internal/app"
 	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/ipc"
+	"github.com/dov-vai/groovee/internal/session"
 )
 
 // TestPowerOffOnExit covers when leaving takes the lights with it. Exiting is
@@ -440,5 +442,229 @@ func TestResumeDeviceWithoutPick(t *testing.T) {
 	}
 	if m := d.CurrentMode(); m != "off" {
 		t.Errorf("mode %q, want it left off", m)
+	}
+}
+
+// fakeLights records the device commands the daemon sends.
+type fakeLights struct{ calls chan string }
+
+func (f fakeLights) SetPower(_ config.Config, on bool) error {
+	f.calls <- map[bool]string{true: "power on", false: "power off"}[on]
+	return nil
+}
+
+func (f fakeLights) SetPieces(_ config.Config, mask byte) error {
+	f.calls <- fmt.Sprintf("pieces %02x", mask)
+	return nil
+}
+
+// runningPipeline counts its starts and how many are running now.
+type runningPipeline struct {
+	*app.Pipeline
+	starts, running *atomic.Int32
+}
+
+func (p runningPipeline) Run(ctx context.Context) error {
+	p.starts.Add(1)
+	p.running.Add(1)
+	defer p.running.Add(-1)
+	<-ctx.Done()
+	return nil
+}
+
+// powerRig is a running daemon with fake lights and session events, and a
+// window connected to it.
+type powerRig struct {
+	d               *Daemon
+	starts, running *atomic.Int32
+	calls           chan string
+	session         chan session.Event
+	window          *ipc.Client
+	stop            func()
+}
+
+func newPowerRig(t *testing.T, cfg config.Config) *powerRig {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg.Device.IP = "127.0.0.1"
+	cfg.Device.Model = "H6046"
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	r := &powerRig{
+		starts: new(atomic.Int32), running: new(atomic.Int32),
+		calls: make(chan string, 32), session: make(chan session.Event),
+	}
+	r.d = New()
+	r.d.lights = fakeLights{r.calls}
+	r.d.sessionEvents = func(context.Context) (<-chan session.Event, error) { return r.session, nil }
+	r.d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
+		return runningPipeline{app.New(cfg, hooks), r.starts, r.running}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() { runErr <- r.d.Run(ctx) }()
+	waitMode(t, r.d, cfg.Mode)
+	waitFor(t, "the daemon's socket", func() bool {
+		var err error
+		r.window, err = ipc.Dial(ipc.Path())
+		return err == nil
+	})
+	r.stop = func() {
+		r.window.Close()
+		cancel()
+		<-runErr
+	}
+	return r
+}
+
+// expect waits for the next device command and checks it.
+func (r *powerRig) expect(t *testing.T, want string) {
+	t.Helper()
+	select {
+	case got := <-r.calls:
+		if got != want {
+			t.Fatalf("device got %q, want %q", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("device never got %q", want)
+	}
+}
+
+// quiet checks no device command arrives for a while.
+func (r *powerRig) quiet(t *testing.T) {
+	t.Helper()
+	select {
+	case got := <-r.calls:
+		t.Fatalf("device got %q, want nothing", got)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// drain discards the commands sent so far (the start's power-on).
+func (r *powerRig) drain() {
+	time.Sleep(100 * time.Millisecond)
+	for {
+		select {
+		case <-r.calls:
+		default:
+			return
+		}
+	}
+}
+
+func (r *powerRig) power(t *testing.T, on bool) {
+	t.Helper()
+	if err := r.window.Send(ipc.Message{Type: ipc.TypePower, On: on}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r *powerRig) event(kind session.Kind) { r.session <- session.Event{Kind: kind} }
+
+func TestPowerOffParksAndKeepsMode(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	r := newPowerRig(t, cfg)
+	defer r.stop()
+	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	r.drain()
+
+	r.power(t, false)
+	r.expect(t, "power off")
+	waitFor(t, "audio parked", func() bool { return r.running.Load() == 0 })
+	if m := r.d.CurrentMode(); m != "audio" {
+		t.Errorf("mode %q after power off, want audio kept", m)
+	}
+	waitFor(t, "the window told the lights are off", func() bool {
+		select {
+		case m := <-r.window.Messages():
+			return m.Type == ipc.TypePower && !m.On
+		default:
+			return false
+		}
+	})
+}
+
+func TestPowerOnResumes(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	r := newPowerRig(t, cfg)
+	defer r.stop()
+	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	r.drain()
+	r.power(t, false)
+	r.expect(t, "power off")
+
+	r.power(t, true)
+	r.expect(t, "power on")
+	r.expect(t, "pieces 11") // a power cycle forgets which bars were off
+	waitFor(t, "audio running again", func() bool { return r.running.Load() == 1 && r.starts.Load() == 2 })
+}
+
+// Mode off doesn't drive the lights, but the power switch still must.
+func TestPowerOnInOffMode(t *testing.T) {
+	r := newPowerRig(t, config.Default())
+	defer r.stop()
+	r.drain()
+	r.power(t, false)
+	r.expect(t, "power off")
+	r.power(t, true)
+	r.expect(t, "power on")
+}
+
+func TestUnlockWhilePoweredOff(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	r := newPowerRig(t, cfg)
+	defer r.stop()
+	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	r.drain()
+	r.power(t, false)
+	r.expect(t, "power off")
+
+	r.event(session.Locked)
+	r.event(session.Unlocked)
+	r.quiet(t)
+	if n := r.starts.Load(); n != 1 {
+		t.Errorf("pipeline started %d times, want 1 (unlock mustn't resume a user's off)", n)
+	}
+}
+
+func TestPickingModeWhilePoweredOff(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	r := newPowerRig(t, cfg)
+	defer r.stop()
+	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	r.drain()
+	r.power(t, false)
+	r.expect(t, "power off")
+
+	cfg.Mode = "video"
+	cfg.Device.IP, cfg.Device.Model = "127.0.0.1", "H6046"
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	r.expect(t, "power on")
+	waitFor(t, "video running", func() bool { return r.running.Load() == 1 })
+}
+
+func TestPieceOffIsSent(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	r := newPowerRig(t, cfg)
+	defer r.stop()
+	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	r.drain()
+
+	cfg.Device.IP, cfg.Device.Model = "127.0.0.1", "H6046"
+	cfg.Device.Placement = []config.Placement{{Side: "left", Off: true}, {Side: "right"}}
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	r.expect(t, "pieces 10")
+	if n := r.starts.Load(); n != 1 {
+		t.Errorf("pipeline started %d times, want 1 (switching a bar off is no restart)", n)
 	}
 }

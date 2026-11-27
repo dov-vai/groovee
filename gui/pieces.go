@@ -14,6 +14,8 @@ type PieceInfo struct {
 	CanLie bool       `json:"canLie"`
 	Side   string     `json:"side"` // default side
 	Crop   [2]float64 `json:"crop"` // slice of the device picture; {0,0} = no picture
+	// CanSwitch: the piece can be switched on and off on its own.
+	CanSwitch bool `json:"canSwitch"`
 }
 
 // devicePieces returns the device's layout and pieces, honoring a layout
@@ -33,7 +35,8 @@ func (a *App) Pieces(model string, layout *config.LayoutConfig) []PieceInfo {
 	_, pieces := devicePieces(model, layout)
 	out := make([]PieceInfo, len(pieces))
 	for i, p := range pieces {
-		out[i] = PieceInfo{Name: p.Name, CanLie: p.CanLie, Side: string(p.Side), Crop: p.Crop}
+		out[i] = PieceInfo{Name: p.Name, CanLie: p.CanLie, Side: string(p.Side), Crop: p.Crop,
+			CanSwitch: p.PowerBit != 0}
 	}
 	return out
 }

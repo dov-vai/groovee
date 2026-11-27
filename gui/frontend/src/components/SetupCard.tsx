@@ -189,6 +189,9 @@ export function SetupCard({
                       onPointerDown={(e) => startPress(i, e)}
                     >
                       <PieceMenu
+                        isLastOn={
+                          pieces.filter((p, j) => p.canSwitch && !placements[j].off).length <= 1
+                        }
                         piece={piece}
                         placement={placements[i]}
                         subtitle={subtitle}

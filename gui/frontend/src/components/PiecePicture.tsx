@@ -1,6 +1,7 @@
 import type { Product } from "../api";
 import type { PieceInfo, Placement } from "../config";
 import { DeviceIcon, useDeviceImage } from "./DeviceIcon";
+import { cx } from "./ui";
 
 // A piece drawn the way it sits: its slice of Govee's device picture (one bar
 // of the two-bar picture, or the whole lamp), turned over when upside down and
@@ -54,7 +55,7 @@ export function PiecePicture({
   const box = placement.lying ? { width: SIZE, height: width } : { width, height: SIZE };
 
   return (
-    <span className="relative shrink-0" style={box}>
+    <span className={cx("relative shrink-0 transition-opacity", placement.off && "opacity-40")} style={box}>
       {/* Centered absolutely, so the standing-size picture turns inside the
           box instead of pushing the layout before it turns. */}
       <span

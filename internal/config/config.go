@@ -97,6 +97,9 @@ type Placement struct {
 	Side     string `json:"side"`     // "left" | "above" | "below" | "right"
 	Lying    bool   `json:"lying"`    // lying flat; ignored for pieces that can't lie
 	Reversed bool   `json:"reversed"` // upside down when standing, left-right swapped when lying
+	// Off switches the piece off on its own, for pieces that can be (the
+	// device keeps it dark whatever plays, streaming included).
+	Off bool `json:"off,omitempty"`
 }
 
 // Video is the screen-mirroring mode: sample the monitor edges onto the bars.

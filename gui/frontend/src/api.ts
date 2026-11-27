@@ -63,6 +63,7 @@ export const pieces = async (model: string, layout?: LayoutConfig): Promise<Piec
     canLie: p.canLie,
     side: p.side as Side,
     crop: [p.crop?.[0] ?? 0, p.crop?.[1] ?? 0],
+    canSwitch: !!p.canSwitch,
   }));
 
 export const blinkPiece = (ip: string, model: string, layout: LayoutConfig | undefined, piece: number) =>
@@ -103,6 +104,12 @@ export function sceneIcon(url: string): Promise<string> {
 export const audioSources = App.AudioSources;
 export const getBrightness = App.DeviceBrightness;
 export const setBrightness = App.SetBrightness;
+export const getPower = App.DeviceOn;
+export const setPower = App.SetPower;
+
+/** Calls back whenever the daemon announces the device switched on or off;
+ *  returns the unsubscribe. Silent when no daemon is running. */
+export const onPowerChanged = (cb: (on: boolean) => void) => EventsOn("power-changed", cb);
 
 // Models are matched the way the Go catalog matches them.
 const modelKey = (model: string) => model.trim().toUpperCase();
@@ -155,6 +162,7 @@ function normalize(c: config.Config): AppConfig {
         side: (p.side as Side) || "left",
         lying: !!p.lying,
         reversed: !!p.reversed,
+        off: !!p.off,
       })),
     },
     mode: (c.mode as Mode) || "off",

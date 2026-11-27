@@ -18,6 +18,8 @@ export function DeviceBrightness(arg1:string):Promise<number>;
 
 export function DeviceImage(arg1:string):Promise<string>;
 
+export function DeviceOn(arg1:string):Promise<boolean>;
+
 export function Discover():Promise<Array<govee.Device>>;
 
 export function GetConfig():Promise<config.Config>;
@@ -37,3 +39,5 @@ export function SceneIcon(arg1:string):Promise<string>;
 export function Scenes(arg1:string):Promise<Array<scenes.Category>>;
 
 export function SetBrightness(arg1:string,arg2:number):Promise<void>;
+
+export function SetPower(arg1:string,arg2:boolean):Promise<void>;

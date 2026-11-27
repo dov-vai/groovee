@@ -18,7 +18,7 @@ import (
 const redial = 2 * time.Second
 
 // connectDaemon keeps the window connected to the daemon while it runs,
-// passing its brightness announcements to the frontend.
+// passing its brightness and power announcements to the frontend.
 func (a *App) connectDaemon(ctx context.Context) {
 	for {
 		if c, err := ipc.Dial(ipc.Path()); err == nil {
@@ -26,8 +26,11 @@ func (a *App) connectDaemon(ctx context.Context) {
 			a.daemon = c
 			a.mu.Unlock()
 			for m := range c.Messages() { // until the daemon goes away
-				if m.Type == ipc.TypeBrightness {
+				switch m.Type {
+				case ipc.TypeBrightness:
 					wruntime.EventsEmit(ctx, "brightness-changed", m.Brightness)
+				case ipc.TypePower:
+					wruntime.EventsEmit(ctx, "power-changed", m.On)
 				}
 			}
 			a.mu.Lock()

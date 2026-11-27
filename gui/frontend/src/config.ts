@@ -22,6 +22,8 @@ export interface Placement {
   lying: boolean;
   /** Upside down when standing, left-right swapped when lying. */
   reversed: boolean;
+  /** Switched off on its own (pieces with canSwitch). */
+  off?: boolean;
 }
 
 export interface DeviceConfig {
@@ -42,6 +44,8 @@ export interface PieceInfo {
   side: Side;
   /** Horizontal slice of the device picture showing this piece; [0, 0] = none. */
   crop: [number, number];
+  /** Can be switched on and off on its own. */
+  canSwitch: boolean;
 }
 
 const isHorizontal = (side: Side) => side === "above" || side === "below";

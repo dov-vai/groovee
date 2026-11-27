@@ -33,6 +33,11 @@ type Piece struct {
 	CanLie  bool       // can lie flat (bars, strips); lamps always stand
 	Side    Side       // default placement
 	Crop    [2]float64 // horizontal slice of the device picture showing this piece, 0..1; {0,0} = no picture
+
+	// PowerBit is this piece's bit in the device's per-piece power mask
+	// (SetPieces), the same bit its effects use to pick it; 0 = it can't be
+	// switched on its own.
+	PowerBit byte
 }
 
 var wholePicture = [2]float64{0, 1}

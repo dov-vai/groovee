@@ -65,8 +65,9 @@ var catalog = map[string]profile{
 		// Each bar is its half of the two-bar picture: pixels 50-79 and 89-118
 		// of the 162 px wide image, padded by 3 px.
 		pieces: []Piece{
-			{Name: "Bar 1", Columns: []int{0}, CanLie: true, Side: SideLeft, Crop: [2]float64{47.0 / 162, 83.0 / 162}},
-			{Name: "Bar 2", Columns: []int{1}, CanLie: true, Side: SideRight, Crop: [2]float64{86.0 / 162, 122.0 / 162}},
+			// Power bits: the Govee app switched Bar 1 off with mask 10.
+			{Name: "Bar 1", Columns: []int{0}, CanLie: true, Side: SideLeft, Crop: [2]float64{47.0 / 162, 83.0 / 162}, PowerBit: 0x01},
+			{Name: "Bar 2", Columns: []int{1}, CanLie: true, Side: SideRight, Crop: [2]float64{86.0 / 162, 122.0 / 162}, PowerBit: 0x10},
 		},
 	},
 

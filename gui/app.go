@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -104,11 +105,24 @@ func (a *App) GetConfig() config.Config {
 // through instead of writing ours back — deliberately forgetting the monitor
 // goes through ClearRestoreToken.
 func (a *App) SaveConfig(cfg config.Config) error {
-	if cur, err := config.Load(); err == nil {
+	cur, curErr := config.Load()
+	if curErr == nil {
 		cfg.Video.RestoreToken = cur.Video.RestoreToken
 	}
 	if err := config.Save(cfg); err != nil {
 		return err
+	}
+	// A piece switched on or off. The daemon sends that when it runs; without
+	// one, this window is the only thing that will.
+	a.mu.Lock()
+	daemon := a.daemon
+	a.mu.Unlock()
+	if mask, ok := cfg.PieceMask(); ok && daemon == nil && cfg.Device.IP != "" {
+		if old, _ := cur.PieceMask(); curErr != nil || old != mask {
+			if err := setPieces(cfg, mask); err != nil {
+				return fmt.Errorf("switching pieces: %w", err)
+			}
+		}
 	}
 	// Remember exactly what landed, for configFileChanged.
 	if path, err := config.Path(); err == nil {
@@ -205,6 +219,62 @@ func (a *App) DeviceBrightness(ip string) int {
 		return 0
 	}
 	return st.Brightness
+}
+
+// SetPower switches the device at ip on or off. Through the daemon when it
+// drives this device, so it parks or resumes what it plays and keeps the lights
+// off across a lock; directly otherwise.
+func (a *App) SetPower(ip string, on bool) error {
+	if ip == "" {
+		return nil
+	}
+	if a.viaDaemon(ip, ipc.Message{Type: ipc.TypePower, On: on}) {
+		return nil
+	}
+	c, err := govee.NewLANController(govee.Device{IP: ip}, govee.WithListenPort(0))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if err := c.SetPower(on); err != nil {
+		return err
+	}
+	// A power cycle switches every piece back on; put back the ones that
+	// were switched off.
+	if cfg, err := config.Load(); err == nil && on && cfg.Device.IP == ip {
+		if mask, ok := cfg.PieceMask(); ok {
+			return c.SetPieces(mask)
+		}
+	}
+	return nil
+}
+
+// DeviceOn reads whether the device at ip is switched on.
+func (a *App) DeviceOn(ip string) (bool, error) {
+	if ip == "" {
+		return false, fmt.Errorf("no device selected")
+	}
+	c, err := govee.NewLANController(govee.Device{IP: ip})
+	if err != nil {
+		return false, err
+	}
+	defer c.Close()
+	st, err := c.Status()
+	if err != nil {
+		return false, err
+	}
+	return st.PowerOn, nil
+}
+
+// setPieces sends cfg's per-piece power mask to its device.
+func setPieces(cfg config.Config, mask byte) error {
+	c, err := govee.NewLANController(govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
+		govee.WithListenPort(0))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.SetPieces(mask)
 }
 
 // Quit closes the window (the GUI is on-demand; the daemon keeps running).

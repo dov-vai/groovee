@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SunIcon } from "@phosphor-icons/react";
-import { Alert, Card, Spinner } from "@heroui/react";
+import { PowerIcon, SunIcon } from "@phosphor-icons/react";
+import { Alert, Card, Spinner, Switch } from "@heroui/react";
 import { loadConfig, onClosing, onConfigChanged, quit, saveConfig, type Device } from "./api";
 import type { AppConfig, DeviceAddress, DeviceConfig, LayoutConfig, Mode } from "./config";
 import { useAutoSave } from "./hooks/useAutoSave";
 import { useBrightness } from "./hooks/useBrightness";
+import { usePower } from "./hooks/usePower";
 import { useDiscovery } from "./hooks/useDiscovery";
 import { useZoom } from "./hooks/useZoom";
 import { ConnectScreen } from "./components/ConnectScreen";
@@ -72,6 +73,15 @@ export default function App() {
 
   const targetIp = cfg?.device.ip ?? "";
   const brightness = useBrightness(targetIp);
+  const power = usePower(targetIp);
+  // Both reads bind :4002, so one after the other, never at once.
+  const syncLights = useCallback(
+    async (ip: string) => {
+      await brightness.syncFromDevice(ip);
+      await power.syncFromDevice(ip);
+    },
+    [brightness.syncFromDevice, power.syncFromDevice],
+  );
 
   const patch = useCallback(
     <K extends Section>(key: K, values: Partial<AppConfig[K]>) =>
@@ -112,19 +122,19 @@ export default function App() {
   // leaves the stale cached value on screen — which is what you see after
   // dimming from the tray and reopening this window.
   useEffect(() => {
-    if (targetIp && !scanning) void brightness.syncFromDevice(targetIp);
-  }, [targetIp, scanning, brightness.syncFromDevice]);
+    if (targetIp && !scanning) void syncLights(targetIp);
+  }, [targetIp, scanning, syncLights]);
 
   // Brightness lives on the device, not in the config file, so a change made
   // elsewhere (the tray, the Govee app) never announces itself. Re-read it when
   // the window gets focus again: coming back to the window is when it matters.
   useEffect(() => {
     const refresh = () => {
-      if (targetIp && !scanning) void brightness.syncFromDevice(targetIp);
+      if (targetIp && !scanning) void syncLights(targetIp);
     };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, [targetIp, scanning, brightness.syncFromDevice]);
+  }, [targetIp, scanning, syncLights]);
 
   const selectDevice = useCallback(
     (ip: string) => {
@@ -235,17 +245,28 @@ export default function App() {
             onPlacementChange={(placement) => patch("device", { placement })}
           />
 
-          <Card className="mb-3.5 px-4 py-2.5">
-            <SliderRow
-              unit="%"
-              icon={<SunIcon />}
-              label="Brightness"
-              max={100}
-              min={1}
-              step={1}
-              value={brightness.percent}
-              onChange={brightness.set}
-            />
+          <Card className="mb-3.5 flex-row items-center gap-3 px-4 py-2.5">
+            {/* The whole device: off parks what plays (keeping the mode) and
+                on resumes it. Unknown until read: shown on. */}
+            <Switch aria-label="Power" isSelected={power.on ?? true} onChange={power.set}>
+              <Switch.Control>
+                <Switch.Thumb>
+                  <PowerIcon className="size-3" weight="bold" />
+                </Switch.Thumb>
+              </Switch.Control>
+            </Switch>
+            <div className="min-w-0 flex-1">
+              <SliderRow
+                unit="%"
+                icon={<SunIcon />}
+                label="Brightness"
+                max={100}
+                min={1}
+                step={1}
+                value={brightness.percent}
+                onChange={brightness.set}
+              />
+            </div>
           </Card>
 
           <SyncCard

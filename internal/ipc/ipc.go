@@ -28,6 +28,9 @@ const (
 	// TypeBlink: from a GUI, flash these segments so the person can see which
 	// physical piece they are.
 	TypeBlink = "blink"
+	// TypePower: from a GUI, switch the whole device on or off; from the
+	// daemon, the device was switched on or off.
+	TypePower = "power"
 )
 
 // Message is one line on the channel.
@@ -35,6 +38,7 @@ type Message struct {
 	Type       string `json:"type"`
 	Brightness int    `json:"brightness,omitempty"` // 1-100, TypeBrightness
 	Segments   []int  `json:"segments,omitempty"`   // TypeBlink
+	On         bool   `json:"on,omitempty"`         // TypePower
 }
 
 // Path is where the daemon's socket lives: in the user's runtime directory,
