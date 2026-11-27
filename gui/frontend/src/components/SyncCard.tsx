@@ -38,9 +38,11 @@ export function SyncCard({
   const tab: CardTab = cfg.mode === "video" || cfg.mode === "audio" ? cfg.mode : "device";
   const select = (next: CardTab) => {
     if (next === tab) return;
-    // Opening the Device tab stops streaming and plays nothing until
-    // something is picked there.
-    onModeChange(next === "device" ? "off" : next);
+    // Back on the Device tab, the effect last picked there plays again. The
+    // bars go back to it by themselves once streaming ends anyway, so this
+    // keeps the window in step with them (and re-sends it, in case the Govee
+    // app changed it meanwhile). Nothing picked yet: off.
+    onModeChange(next === "device" ? (cfg.deviceMode ?? "off") : next);
   };
   return (
     <Card className="mb-3.5 p-4">
