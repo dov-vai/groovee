@@ -37,6 +37,12 @@ export const onConfigChanged = (cb: (cfg: AppConfig) => void) =>
  *  first; the callback must call quit() when done. Returns the unsubscribe. */
 export const onClosing = (cb: () => void) => EventsOn("closing", cb);
 export const quit = App.Quit;
+
+/** Calls back with the device's new brightness whenever the daemon announces
+ *  one (the tray's scroll or presets, another window, a fresh read of the
+ *  device); returns the unsubscribe. Silent when no daemon is running. */
+export const onBrightnessChanged = (cb: (percent: number) => void) =>
+  EventsOn("brightness-changed", cb);
 export const loadDefaults = async (): Promise<AppConfig> => normalize(await App.Defaults());
 export const saveConfig = (cfg: AppConfig): Promise<void> =>
   App.SaveConfig(config.Config.createFrom(cfg));

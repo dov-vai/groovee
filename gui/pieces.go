@@ -5,6 +5,7 @@ import (
 
 	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/ipc"
 )
 
 // PieceInfo is how the setup card shows one piece of the device.
@@ -48,6 +49,11 @@ func (a *App) BlinkPiece(ip, model string, layout *config.LayoutConfig, piece in
 	var segs []int
 	for _, c := range pieces[piece].Columns {
 		segs = append(segs, l.Column(c)...)
+	}
+	// Through the daemon when it drives this device: it blinks inside the
+	// running stream, which would otherwise paint straight over the flashes.
+	if a.viaDaemon(ip, ipc.Message{Type: ipc.TypeBlink, Segments: segs}) {
+		return nil
 	}
 	c, err := govee.NewLANController(govee.Device{IP: ip, Model: model},
 		govee.WithListenPort(0), govee.WithLayout(l))

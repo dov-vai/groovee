@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getBrightness, setBrightness } from "../api";
+import { getBrightness, onBrightnessChanged, setBrightness } from "../api";
 
 // Brightness is a one-off device command, not synced config — the device
 // persists its own level. So it behaves like the tray's scroll-to-dim rather
@@ -15,6 +15,10 @@ import { getBrightness, setBrightness } from "../api";
 // value stays cached locally as a fallback.
 const KEY = "govee-brightness";
 const SETTLE_MS = 250;
+/** The daemon announces every change back, this window's own included. One
+ *  arriving this soon after the slider moved is an echo of an earlier step of
+ *  the drag, and following it would snap the slider back. */
+const ECHO_MS = 1500;
 
 export interface Brightness {
   percent: number;
@@ -34,10 +38,23 @@ export function useBrightness(ip: string): Brightness {
   const target = useRef(ip);
   target.current = ip;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lastSet = useRef(0); // when the slider was last moved here
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  // Follow changes made elsewhere: the tray, another window, the device.
+  useEffect(
+    () =>
+      onBrightnessChanged((pct) => {
+        if (Date.now() - lastSet.current < ECHO_MS) return;
+        setPercent(pct);
+        localStorage.setItem(KEY, String(pct));
+      }),
+    [],
+  );
+
   const set = useCallback((next: number) => {
+    lastSet.current = Date.now();
     setPercent(next);
     localStorage.setItem(KEY, String(next));
     clearTimeout(timer.current);

@@ -10,6 +10,7 @@ import (
 	"github.com/dov-vai/groovee/internal/audio"
 	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/govee"
+	"github.com/dov-vai/groovee/internal/ipc"
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -30,6 +31,8 @@ type App struct {
 	known []byte
 	// closing is set once the window has asked the frontend to save and quit.
 	closing bool
+	// daemon is the connection to a running daemon, nil without one.
+	daemon *ipc.Client
 }
 
 func NewApp() *App { return &App{} }
@@ -39,6 +42,7 @@ func (a *App) startup(ctx context.Context) {
 	if path, err := config.Path(); err == nil {
 		go config.Watch(ctx, path, a.configFileChanged)
 	}
+	go a.connectDaemon(ctx)
 }
 
 // configFileChanged tells the frontend about a config change made outside this
@@ -166,6 +170,11 @@ func (a *App) AudioSources() []audio.Source {
 func (a *App) SetBrightness(ip string, percent int) error {
 	if ip == "" {
 		return nil // no device selected yet
+	}
+	// Through the daemon when it drives this device: it sets the level and
+	// tells the tray (and any other window).
+	if a.viaDaemon(ip, ipc.Message{Type: ipc.TypeBrightness, Brightness: percent}) {
+		return nil
 	}
 	c, err := govee.NewLANController(govee.Device{IP: ip}, govee.WithListenPort(0))
 	if err != nil {
