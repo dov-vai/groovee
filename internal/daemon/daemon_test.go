@@ -2,9 +2,11 @@ package daemon
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/dov-vai/groovee/internal/app"
 	"github.com/dov-vai/groovee/internal/config"
 )
 
@@ -97,6 +99,82 @@ func TestReactsToConfigFile(t *testing.T) {
 	case <-runErr:
 	case <-time.After(2 * time.Second):
 		t.Fatal("daemon did not shut down on cancel")
+	}
+}
+
+// idlePipeline classifies changes like the real pipeline but streams nothing,
+// counting how often it was started.
+type idlePipeline struct {
+	*app.Pipeline
+	starts *atomic.Int32
+}
+
+func (p idlePipeline) Run(ctx context.Context) error {
+	p.starts.Add(1)
+	<-ctx.Done()
+	return nil
+}
+
+// A tuning change reaches the running pipeline without restarting it — for
+// video, a restart is a visible pause while the screen cast reopens — while a
+// mode change still starts afresh.
+func TestTuningChangeDoesNotRestart(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	cfg.Device.IP = "127.0.0.1" // power commands go nowhere
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	var starts atomic.Int32
+	d := New()
+	d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
+		return idlePipeline{app.New(cfg, hooks), &starts}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() { runErr <- d.Run(ctx) }()
+	defer func() {
+		cancel()
+		<-runErr
+	}()
+
+	waitFor(t, "the first start", func() bool { return starts.Load() == 1 })
+
+	cfg.Audio.BassBounce.Gain = 2.5
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	waitFor(t, "the gain change to be adopted", func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.applied.Audio.BassBounce.Gain == 2.5
+	})
+	time.Sleep(50 * time.Millisecond) // a restart would have started by now
+	if n := starts.Load(); n != 1 {
+		t.Fatalf("pipeline started %d times after a gain change, want it kept running (1)", n)
+	}
+
+	cfg.Mode = "video"
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	waitFor(t, "a restart for the mode change", func() bool { return starts.Load() == 2 })
+	if got := d.CurrentMode(); got != "video" {
+		t.Errorf("mode = %q after the restart, want video", got)
+	}
+}
+
+// waitFor polls cond until it holds or a deadline passes.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

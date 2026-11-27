@@ -50,6 +50,10 @@ type Daemon struct {
 	reloads chan chan struct{} // reload requests from outside Run's loop
 	tokens  chan string        // portal restore tokens from the pipeline
 
+	// newPipeline builds the pipeline for a config; tests swap in one that
+	// streams nothing.
+	newPipeline func(config.Config, app.Hooks) pipeline
+
 	// mu guards the fields the tray reads from its own goroutine. It is never
 	// held while waiting on the pipeline.
 	mu         sync.Mutex
@@ -58,6 +62,7 @@ type Daemon struct {
 	brightness int           // last level we set, 0 = not known yet
 
 	// Owned by Run's goroutine; no locking.
+	pipeline pipeline           // the current runner's pipeline
 	cancel   context.CancelFunc // cancels the current runner
 	done     chan struct{}      // closed when the current runner exits
 	locked   bool               // screen is locked
@@ -70,11 +75,20 @@ type Daemon struct {
 	lightsOn bool
 }
 
+// pipeline is what the daemon runs: app.Pipeline, as far as the daemon needs.
+type pipeline interface {
+	Run(ctx context.Context) error
+	Apply(cfg config.Config) bool
+}
+
 // New creates an idle daemon. Call Run to start it.
 func New() *Daemon {
 	return &Daemon{
 		reloads: make(chan chan struct{}, 8),
 		tokens:  make(chan string, 4),
+		newPipeline: func(cfg config.Config, hooks app.Hooks) pipeline {
+			return app.New(cfg, hooks)
+		},
 	}
 }
 
@@ -171,6 +185,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 			// only does that when retrying is pointless, e.g. a declined screen
 			// share). Drop the handles so the daemon doesn't go on believing
 			// something is running and skip restarting it later.
+			d.pipeline = nil
 			d.cancel = nil
 			d.done = nil
 
@@ -334,7 +349,6 @@ func queryBrightness(cfg config.Config) (int, bool) {
 	return st.Brightness, true
 }
 
-
 // CurrentMode reports the sync mode currently applied.
 func (d *Daemon) CurrentMode() string {
 	d.mu.Lock()
@@ -342,7 +356,8 @@ func (d *Daemon) CurrentMode() string {
 	return d.applied.Mode
 }
 
-// reload re-reads the config and restarts the pipeline if anything changed.
+// reload re-reads the config and, if anything changed, hands it to the running
+// pipeline — which takes what it can live — or restarts it when it can't.
 // Runs on Run's goroutine.
 func (d *Daemon) reload() {
 	cfg, err := config.Load()
@@ -354,6 +369,14 @@ func (d *Daemon) reload() {
 	same := d.hasApplied && reflect.DeepEqual(cfg, d.applied)
 	d.mu.Unlock()
 	if same {
+		return
+	}
+	if d.pipeline != nil && d.pipeline.Apply(cfg) {
+		log.Printf("config changed → applied to the running mode %q", cfg.Mode)
+		d.mu.Lock()
+		d.applied = cfg
+		d.mu.Unlock()
+		d.syncSession() // a new lock preference may park or resume it right now
 		return
 	}
 	log.Printf("config changed → mode %q", cfg.Mode)
@@ -502,13 +525,14 @@ func (d *Daemon) start(cfg config.Config) {
 	log.Printf("pipeline: starting mode %q (power on: %v)", cfg.Mode, restorePower)
 
 	rctx, cancel := context.WithCancel(d.baseCtx())
+	d.pipeline = d.newPipeline(cfg, app.Hooks{OnRestoreToken: d.reportToken})
 	d.cancel = cancel
 	d.done = make(chan struct{})
 
-	done := d.done
+	p, done := d.pipeline, d.done
 	go func() {
 		defer close(done)
-		d.supervise(rctx, cfg, restorePower)
+		d.supervise(rctx, p, cfg, restorePower)
 	}()
 }
 
@@ -529,8 +553,10 @@ const powerSettle = 400 * time.Millisecond
 // screen cast the compositor dropped. Retrying video sync is only tolerable
 // because the portal restore token makes a restart silent; a share the user
 // actually declined is the one failure worth giving up on.
-func (d *Daemon) supervise(ctx context.Context, cfg config.Config, restorePower bool) {
-	p := app.New(cfg, app.Hooks{OnRestoreToken: d.reportToken})
+//
+// cfg is the config p started with. It only serves for the device and the mode
+// here, and changing either restarts the pipeline, so it can't go stale.
+func (d *Daemon) supervise(ctx context.Context, p pipeline, cfg config.Config, restorePower bool) {
 	backoff := minBackoff
 	for {
 		// Retried alongside the pipeline, not once up front: after a resume the
@@ -668,6 +694,7 @@ func (d *Daemon) stop() {
 	case <-time.After(stopTimeout):
 		log.Printf("pipeline: still unwinding after %s, carrying on without it", stopTimeout)
 	}
+	d.pipeline = nil
 	d.cancel = nil
 	d.done = nil
 }
