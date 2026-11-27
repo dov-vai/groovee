@@ -122,7 +122,8 @@ export function SetupCard({
       window.removeEventListener("pointercancel", end);
       if (!dragging) return;
       const side = ev.type === "pointerup" ? sideAt(ev.clientX, ev.clientY) : undefined;
-      if (side) moveTo(index, side);
+      // Back onto its own side is no move: keep whatever orientation was set.
+      if (side && side !== placements[index].side) moveTo(index, side);
       setDrag(null);
       justDragged.current = true;
       setTimeout(() => (justDragged.current = false), 0);
