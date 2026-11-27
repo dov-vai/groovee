@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Button, Spinner } from "@heroui/react";
+import { Button, Spinner, Tabs } from "@heroui/react";
 import { loadScenes, sceneIcon, type Scene, type SceneCategory } from "../api";
 import type { SceneConfig } from "../config";
-import { SectionHeading, cx } from "./ui";
+import { cx } from "./ui";
 
 // The device's built-in scenes, grouped as in the Govee app. Picking one plays
 // it straight away: the device runs it by itself, so there's nothing to tune,
@@ -21,6 +21,7 @@ export function ScenePanel({
   const [error, setError] = useState("");
   const [picking, setPicking] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0); // bumped by "Try again"
+  const [tab, setTab] = useState<string | null>(null); // the category shown
 
   useEffect(() => {
     let live = true;
@@ -66,15 +67,28 @@ export function ScenePanel({
     }
   };
 
+  const isActive = (s: Scene) => active?.code === s.code && active?.name === s.name;
+  // One category at a time, as in the Govee app: all of them at once is a long
+  // scroll. It opens on the category of the scene that's playing.
+  const shown =
+    tab ?? categories.find((c) => c.scenes.some(isActive))?.name ?? categories[0].name;
+
   return (
-    <>
+    <Tabs selectedKey={shown} onSelectionChange={(k) => setTab(String(k))}>
+      <Tabs.List aria-label="Scene categories" className="overflow-x-auto">
+        {categories.map((c) => (
+          <Tabs.Tab className="text-xs whitespace-nowrap" id={c.name} key={c.name}>
+            {c.name}
+            <Tabs.Indicator />
+          </Tabs.Tab>
+        ))}
+      </Tabs.List>
       {categories.map((c) => (
-        <section key={c.name}>
-          <SectionHeading>{c.name}</SectionHeading>
+        <Tabs.Panel className="pt-3" id={c.name} key={c.name}>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1">
             {c.scenes.map((s) => (
               <SceneTile
-                isActive={active?.code === s.code && active?.name === s.name}
+                isActive={isActive(s)}
                 isPicking={picking === s.code}
                 key={`${s.code}-${s.name}`}
                 scene={s}
@@ -82,9 +96,9 @@ export function ScenePanel({
               />
             ))}
           </div>
-        </section>
+        </Tabs.Panel>
       ))}
-    </>
+    </Tabs>
   );
 }
 
