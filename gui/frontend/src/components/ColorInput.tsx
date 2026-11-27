@@ -74,7 +74,9 @@ export function ColorList({
         ))}
       </div>
       {colors.length < max && (
-        <AddButton onPress={() => onChange([...colors, "#ffffff"])}>Add color</AddButton>
+        <div className="mt-2">
+          <AddButton onPress={() => onChange([...colors, "#ffffff"])}>Add color</AddButton>
+        </div>
       )}
     </div>
   );
