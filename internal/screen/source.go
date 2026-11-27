@@ -12,7 +12,20 @@ import (
 // It implements ledsync.Source.
 type EdgeSource struct {
 	Cap *Capturer
+	EdgeSettings
 
+	prev       []govee.RGB
+	lastRender time.Time // for frame-rate-independent, time-based smoothing
+}
+
+// Configure replaces the settings of a source that may already be rendering.
+// Like Render, it must be called from the render goroutine (a ledsync.Update).
+// The smoothing carries over, so the new look blends in rather than jumping.
+func (s *EdgeSource) Configure(settings EdgeSettings) { s.EdgeSettings = settings }
+
+// EdgeSettings is how an EdgeSource samples the screen; zero fields take
+// defaults.
+type EdgeSettings struct {
 	// EdgeFrac is the fraction of screen width sampled inward from each side
 	// (e.g. 0.15 = outer 15%). 0 uses a sensible default.
 	EdgeFrac float64
@@ -32,9 +45,6 @@ type EdgeSource struct {
 	// Pieces says where each piece of the device sits. nil uses DefaultPieces:
 	// column 0 at the left edge, the rest at the right.
 	Pieces []PlacedPiece
-
-	prev       []govee.RGB
-	lastRender time.Time // for frame-rate-independent, time-based smoothing
 }
 
 func (s *EdgeSource) Render(dst []govee.RGB, layout govee.Layout) {

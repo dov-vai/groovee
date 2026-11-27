@@ -51,7 +51,10 @@ func runScreen(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	src := &screen.EdgeSource{EdgeFrac: 0.15, Smoothing: 0.5, Saturation: 1.2, Cap: cap}
+	src := &screen.EdgeSource{
+		Cap:          cap,
+		EdgeSettings: screen.EdgeSettings{EdgeFrac: 0.15, Smoothing: 0.5, Saturation: 1.2},
+	}
 	err = ledsync.Run(ctx, c, src, ledsync.Options{FPS: 30, DeltaThreshold: 4})
 	if err == context.Canceled {
 		return nil // clean Ctrl-C exit

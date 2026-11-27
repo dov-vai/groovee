@@ -530,7 +530,7 @@ const powerSettle = 400 * time.Millisecond
 // because the portal restore token makes a restart silent; a share the user
 // actually declined is the one failure worth giving up on.
 func (d *Daemon) supervise(ctx context.Context, cfg config.Config, restorePower bool) {
-	hooks := app.Hooks{OnRestoreToken: d.reportToken}
+	p := app.New(cfg, app.Hooks{OnRestoreToken: d.reportToken})
 	backoff := minBackoff
 	for {
 		// Retried alongside the pipeline, not once up front: after a resume the
@@ -556,7 +556,7 @@ func (d *Daemon) supervise(ctx context.Context, cfg config.Config, restorePower 
 		}
 
 		started := time.Now()
-		err := app.Run(ctx, cfg, hooks)
+		err := p.Run(ctx)
 		if ctx.Err() != nil {
 			return // cancelled: a normal stop, not a failure
 		}

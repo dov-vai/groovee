@@ -7,7 +7,10 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"log"
+	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/dov-vai/groovee/internal/albumart"
 	"github.com/dov-vai/groovee/internal/audio"
@@ -28,12 +31,59 @@ type Hooks struct {
 	OnRestoreToken func(token string)
 }
 
-// Run builds the pipeline described by cfg and streams it until ctx is
-// cancelled, then tears everything down. Returns nil on a clean cancel.
+// Pipeline is the sync pipeline for one config. Run streams it; Apply takes a
+// changed config into it, retuning the running stream in place where it can, so
+// adjusting a slider doesn't cost a restart — which for video means reopening
+// the screen cast, a visible pause.
+type Pipeline struct {
+	hooks Hooks
+
+	mu  sync.Mutex
+	cfg config.Config // the latest config adopted; what Run builds from
+	// retune asks the running stream to catch up with cfg, or is nil while
+	// nothing is streaming (not started yet, between retries, or a mode with no
+	// stream).
+	retune func()
+}
+
+// New prepares the pipeline for cfg. Nothing runs until Run.
+func New(cfg config.Config, hooks Hooks) *Pipeline {
+	return &Pipeline{cfg: cfg, hooks: hooks}
+}
+
+// Apply takes next into the pipeline, reporting false when only a restart can
+// apply it; the pipeline is then left as it was. Otherwise next is adopted —
+// the next Run builds from it — and a running stream is retuned to match
+// between frames. Safe to call from any goroutine, running or not.
+func (p *Pipeline) Apply(next config.Config) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	c := classify(p.cfg, next)
+	if c == restart {
+		return false
+	}
+	p.cfg = next
+	if c == live && p.retune != nil {
+		p.retune()
+	}
+	return true
+}
+
+// config returns the latest config adopted.
+func (p *Pipeline) config() config.Config {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.cfg
+}
+
+// Run builds the pipeline from its config and streams it until ctx is
+// cancelled, then tears everything down. Returns nil on a clean cancel. It may
+// be called again after it returns, as the daemon does to retry a failure.
 //
 // For "off" it holds without touching the device until cancelled, so the daemon
 // can treat every mode (including off) as a cancellable runner.
-func Run(ctx context.Context, cfg config.Config, hooks Hooks) error {
+func (p *Pipeline) Run(ctx context.Context) error {
+	cfg := p.config()
 	if cfg.Mode == "off" {
 		<-ctx.Done()
 		return nil
@@ -48,9 +98,9 @@ func Run(ctx context.Context, cfg config.Config, hooks Hooks) error {
 
 	switch cfg.Mode {
 	case "video":
-		return runVideo(ctx, cfg, c, pieces, hooks)
+		return p.runVideo(ctx, cfg, c, pieces)
 	case "audio":
-		return runAudio(ctx, cfg, c)
+		return p.runAudio(ctx, cfg, c)
 	case "scene":
 		return runScene(ctx, cfg, c)
 	default:
@@ -72,7 +122,7 @@ func newController(cfg config.Config, layout govee.Layout) (*govee.LANController
 	)
 }
 
-func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, pieces []screen.PlacedPiece, hooks Hooks) error {
+func (p *Pipeline) runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, pieces []screen.PlacedPiece) error {
 	v := cfg.Video
 
 	sess, err := screen.Open(v.RestoreToken)
@@ -81,20 +131,36 @@ func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, pieces
 	}
 	defer sess.Close()
 
-	// Persist the token the portal just issued (it reissues one per start), so a
-	// later restart restores this monitor instead of prompting.
-	if hooks.OnRestoreToken != nil && sess.RestoreToken != "" {
-		hooks.OnRestoreToken(sess.RestoreToken)
+	// Keep the token the portal just issued (it reissues one per start), so a
+	// later restart restores this monitor instead of prompting: here, for a
+	// retry, and via the hook in the config file.
+	if sess.RestoreToken != "" {
+		p.mu.Lock()
+		p.cfg.Video.RestoreToken = sess.RestoreToken
+		p.mu.Unlock()
+		if p.hooks.OnRestoreToken != nil {
+			p.hooks.OnRestoreToken(sess.RestoreToken)
+		}
 	}
 
+	// The capture's rate is fixed here, which is why a change to it restarts.
 	cap, err := screen.NewCapturer(sess.FD, sess.NodeID, v.FPS)
 	if err != nil {
 		return err
 	}
 	defer cap.Close()
 
-	src := &screen.EdgeSource{
-		Cap:          cap,
+	src := &screen.EdgeSource{Cap: cap, EdgeSettings: edgeSettings(v, pieces)}
+	tune := func(st *ledsync.State, next config.Config) {
+		layout, pieces := Arrange(next)
+		st.Layout = layout
+		src.Configure(edgeSettings(next.Video, pieces))
+	}
+	return p.stream(ctx, c, src, ledsync.Options{FPS: v.FPS, DeltaThreshold: 4}, tune)
+}
+
+func edgeSettings(v config.Video, pieces []screen.PlacedPiece) screen.EdgeSettings {
+	return screen.EdgeSettings{
 		EdgeFrac:     v.EdgeFrac,
 		Smoothing:    v.Smoothing,
 		FadeOut:      v.FadeOut,
@@ -102,45 +168,87 @@ func runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, pieces
 		GammaCorrect: v.GammaCorrect,
 		Pieces:       pieces,
 	}
-	return stream(ctx, c, src, ledsync.Options{FPS: v.FPS, DeltaThreshold: 4})
 }
 
-func runAudio(ctx context.Context, cfg config.Config, c govee.SyncTarget) error {
+func (p *Pipeline) runAudio(ctx context.Context, cfg config.Config, c govee.SyncTarget) error {
 	a := cfg.Audio
-	bb := a.BassBounce // shared bass-analysis tuning + theme
 
 	// Every audio effect reads the same bass meter, so open capture once and let
-	// the effect choose how to render it.
-	cap, err := audio.Open(audio.Options{
-		Source: a.Source,
-		Tuning: audio.Tuning{
-			BassCutoffHz: bb.BassCutoffHz,
-			Attack:       bb.Attack,
-			Release:      bb.Release,
-			Gain:         bb.Gain,
-			Contrast:     bb.Contrast,
-		},
-	})
+	// the effect choose how to render it. The source it records is fixed here,
+	// which is why a change to it restarts.
+	cap, err := audio.Open(audio.Options{Source: a.Source, Tuning: tuning(a.BassBounce)})
 	if err != nil {
 		return err
 	}
 	defer cap.Close()
 
-	theme := buildTheme(ctx, bb.Theme)
-	var src ledsync.Source
-	switch a.Effect {
-	case "bassBounce":
-		src = &audio.BassBounce{Meter: cap, Theme: theme}
-	case "gravity":
-		src = &audio.Gravity{Meter: cap, Theme: theme}
-	case "scroll":
-		src = &audio.Scroll{Meter: cap, Theme: theme}
-	case "bandSplit":
-		src = &audio.BandSplit{Meter: cap, Theme: theme}
-	default:
-		return fmt.Errorf("unknown audio effect %q", a.Effect)
+	// The album theme watches the media player in the background, so each
+	// palette gets a context of its own, ended when it's replaced or the stream
+	// stops.
+	stopTheme := func() {}
+	defer func() { stopTheme() }()
+	setTheme := func(t config.Theme) palette.Palette {
+		stopTheme()
+		var tctx context.Context
+		tctx, stopTheme = context.WithCancel(ctx)
+		return buildTheme(tctx, t)
 	}
-	return stream(ctx, c, src, ledsync.Options{FPS: a.FPS, DeltaThreshold: 2})
+
+	theme := setTheme(a.BassBounce.Theme)
+	src, err := newEffect(a.Effect, cap, theme)
+	if err != nil {
+		return err
+	}
+	cur := a // what the effect and theme were built from
+	tune := func(st *ledsync.State, next config.Config) {
+		n := next.Audio
+		cap.Tune(tuning(n.BassBounce))
+		st.FPS = n.FPS
+		st.Layout, _ = Arrange(next)
+
+		// A new theme means a new palette; either that or a new effect means a
+		// fresh effect drawing with it.
+		themeChanged := !reflect.DeepEqual(n.BassBounce.Theme, cur.BassBounce.Theme)
+		if themeChanged {
+			theme = setTheme(n.BassBounce.Theme)
+		}
+		if themeChanged || n.Effect != cur.Effect {
+			if src, err := newEffect(n.Effect, cap, theme); err == nil {
+				st.Source = src
+			} else {
+				log.Printf("audio: keeping the current effect: %v", err)
+			}
+		}
+		cur = n
+	}
+	return p.stream(ctx, c, src, ledsync.Options{FPS: a.FPS, DeltaThreshold: 2}, tune)
+}
+
+// newEffect builds the named audio effect, drawing from meter in theme's colors.
+func newEffect(name string, meter audio.BandMeter, theme palette.Palette) (ledsync.Source, error) {
+	switch name {
+	case "bassBounce":
+		return &audio.BassBounce{Meter: meter, Theme: theme}, nil
+	case "gravity":
+		return &audio.Gravity{Meter: meter, Theme: theme}, nil
+	case "scroll":
+		return &audio.Scroll{Meter: meter, Theme: theme}, nil
+	case "bandSplit":
+		return &audio.BandSplit{Meter: meter, Theme: theme}, nil
+	default:
+		return nil, fmt.Errorf("unknown audio effect %q", name)
+	}
+}
+
+// tuning is the bass analysis described by the audio settings.
+func tuning(bb config.BassBounce) audio.Tuning {
+	return audio.Tuning{
+		BassCutoffHz: bb.BassCutoffHz,
+		Attack:       bb.Attack,
+		Release:      bb.Release,
+		Gain:         bb.Gain,
+		Contrast:     bb.Contrast,
+	}
 }
 
 // runScene starts the device's built-in scene once and then holds: the device
@@ -159,7 +267,34 @@ func runScene(ctx context.Context, cfg config.Config, c *govee.LANController) er
 }
 
 // stream runs ledsync until ctx is cancelled, treating cancellation as success.
-func stream(ctx context.Context, c govee.SyncTarget, src ledsync.Source, opts ledsync.Options) error {
+// While it runs, a change Apply adopts reaches tune on the render goroutine,
+// between frames, with the latest config; tune brings the stream's State and
+// whatever its Source reads in line with it, so it must cope with being handed
+// a config that changes nothing.
+func (p *Pipeline) stream(ctx context.Context, c govee.SyncTarget, src ledsync.Source, opts ledsync.Options, tune func(*ledsync.State, config.Config)) error {
+	// One pending update is enough however many changes pile up, since it reads
+	// the config when it runs rather than when it was sent.
+	updates := make(chan ledsync.Update, 1)
+	update := func(st *ledsync.State) { tune(st, p.config()) }
+	opts.Updates = updates
+
+	p.mu.Lock()
+	p.retune = func() {
+		select {
+		case updates <- update:
+		default: // one is already pending
+		}
+	}
+	// Catch up with anything adopted while the stream was being built (say,
+	// while the screen-share picker was open).
+	p.retune()
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.retune = nil
+		p.mu.Unlock()
+	}()
+
 	if err := ledsync.Run(ctx, c, src, opts); err != nil && err != context.Canceled {
 		return err
 	}
