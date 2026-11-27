@@ -71,7 +71,7 @@ export function DeviceList({
 function DeviceRow({ device: d, showAddress }: { device: Device; showAddress: boolean }) {
   const product = useProduct(d.Model);
   const title = product?.name || d.Model || "Govee device";
-  const detail = [product ? d.Model : "", showAddress ? d.IP : ""].filter(Boolean).join(" · ");
+  const detail = [product ? d.Model : "", showAddress ? d.IP : ""].filter(Boolean).join(", ");
 
   return (
     <Tooltip closeDelay={0} delay={600}>

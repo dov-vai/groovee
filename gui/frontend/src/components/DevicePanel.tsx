@@ -30,14 +30,16 @@ interface SubTab {
   panel: ReactNode;
 }
 
-/** A piece that can be given its own color, named by where it sits ("Left ·
- *  Bar 1"), never by the device's own numbering. */
+/** A piece that can be given its own color, named with where it sits ("Bar 1
+ *  (left)"), so the device's own numbering never stands alone. */
 export interface LabelledPiece {
   index: number;
   label: string;
 }
 
-const SIDE_LABEL: Record<Side, string> = { left: "Left", above: "Top", below: "Bottom", right: "Right" };
+const SIDE_LABEL: Record<Side, string> = { left: "left", above: "top", below: "bottom", right: "right" };
+
+const pieceLabel = (p: PieceInfo, side: Side) => `${p.name} (${SIDE_LABEL[side]})`;
 
 const NO_FEATURES: Features = { musicPresets: [], segmentColors: 0, diyStyles: [] };
 
@@ -66,11 +68,11 @@ export function DevicePanel({
   const colorPieces: LabelledPiece[] = pieces
     .map((p, index) => ({ p, index }))
     .filter(({ p }) => p.canSwitch)
-    .map(({ p, index }) => ({ index, label: `${SIDE_LABEL[placements[index].side]} · ${p.name}` }));
+    .map(({ p, index }) => ({ index, label: pieceLabel(p, placements[index].side) }));
 
   const segmentPieces: ColorPiece[] = pieces
     .map((p, index) => ({
-      label: `${SIDE_LABEL[placements[index].side]} · ${p.name}`,
+      label: pieceLabel(p, placements[index].side),
       segments: p.colorSegments,
       placement: placements[index],
     }))

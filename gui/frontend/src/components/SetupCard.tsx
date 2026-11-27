@@ -133,7 +133,7 @@ export function SetupCard({
     window.addEventListener("pointercancel", end);
   };
 
-  const subtitle = [product?.name, device.model].filter(Boolean).join(" · ");
+  const subtitle = product ? `${product.name} (${device.model})` : device.model;
 
   return (
     <Card className="mb-3.5 p-4">
