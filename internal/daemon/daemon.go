@@ -49,6 +49,7 @@ type Daemon struct {
 	ctx context.Context // base context, cancelled on shutdown
 
 	reloads chan chan struct{} // reload requests from outside Run's loop
+	blinks  chan []int         // blink requests from GUI windows
 	tokens  chan string        // portal restore tokens from the pipeline
 
 	// newPipeline builds the pipeline for a config; tests swap in one that
@@ -84,12 +85,14 @@ type Daemon struct {
 type pipeline interface {
 	Run(ctx context.Context) error
 	Apply(cfg config.Config) bool
+	Blink(segments []int) bool
 }
 
 // New creates an idle daemon. Call Run to start it.
 func New() *Daemon {
 	return &Daemon{
 		reloads: make(chan chan struct{}, 8),
+		blinks:  make(chan []int, 4),
 		tokens:  make(chan string, 4),
 		newPipeline: func(cfg config.Config, hooks app.Hooks) pipeline {
 			return app.New(cfg, hooks)
@@ -195,6 +198,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if ack != nil {
 				close(ack)
 			}
+
+		case segments := <-d.blinks:
+			// Off the loop: handing the blink to a stream can wait a frame,
+			// and blinking the device directly takes about two seconds.
+			go d.blink(d.pipeline, segments)
 
 		case <-d.done:
 			// The pipeline gave up by itself rather than being cancelled (it
@@ -318,6 +326,39 @@ func (d *Daemon) handleMessage(m ipc.Message) {
 		if err := d.SetBrightness(m.Brightness); err != nil {
 			log.Printf("setting brightness for a window: %v", err)
 		}
+	case ipc.TypeBlink:
+		select {
+		case d.blinks <- m.Segments: // the pipeline belongs to Run's loop
+		default: // a burst of blinks: the ones already queued will do
+		}
+	}
+}
+
+// blink flashes segments: inside the running stream when there is one, so
+// video or audio carries on, and on the device directly otherwise (a scene,
+// off, or between retries; a scene resumes when the blink ends).
+func (d *Daemon) blink(p pipeline, segments []int) {
+	if p != nil && p.Blink(segments) {
+		return
+	}
+	d.mu.Lock()
+	cfg := d.applied
+	d.mu.Unlock()
+	if cfg.Device.IP == "" {
+		return
+	}
+	layout, _ := app.Arrange(cfg)
+	c, err := govee.NewLANController(
+		govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
+		govee.WithListenPort(0), govee.WithLayout(layout),
+	)
+	if err != nil {
+		log.Printf("blinking: %v", err)
+		return
+	}
+	defer c.Close()
+	if err := govee.BlinkSegments(c, layout.Segments, segments); err != nil {
+		log.Printf("blinking: %v", err)
 	}
 }
 

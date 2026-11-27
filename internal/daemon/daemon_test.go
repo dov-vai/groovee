@@ -261,3 +261,64 @@ func TestBrightnessOverTheChannel(t *testing.T) {
 		t.Errorf("after the tray set 30%%, announced %+v", m)
 	}
 }
+
+// blinkRecorder is a pipeline that streams nothing but records blinks, as a
+// streaming one would take them.
+type blinkRecorder struct {
+	idlePipeline
+	blinks chan []int
+}
+
+func (b blinkRecorder) Blink(segments []int) bool {
+	b.blinks <- segments
+	return true
+}
+
+// A window's blink request reaches the running pipeline, which blinks inside
+// its stream rather than being stopped.
+func TestBlinkReachesThePipeline(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	cfg.Device.IP = "127.0.0.1"
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	var starts atomic.Int32
+	blinks := make(chan []int, 1)
+	d := New()
+	d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
+		return blinkRecorder{idlePipeline{app.New(cfg, hooks), &starts}, blinks}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() { runErr <- d.Run(ctx) }()
+	defer func() {
+		cancel()
+		<-runErr
+	}()
+	waitFor(t, "the first start", func() bool { return starts.Load() == 1 })
+
+	var c *ipc.Client
+	waitFor(t, "the daemon's socket", func() bool {
+		var err error
+		c, err = ipc.Dial(ipc.Path())
+		return err == nil
+	})
+	defer c.Close()
+	if err := c.Send(ipc.Message{Type: ipc.TypeBlink, Segments: []int{10, 11}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-blinks:
+		if len(got) != 2 || got[0] != 10 || got[1] != 11 {
+			t.Errorf("pipeline blinked %v, want [10 11]", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the blink never reached the pipeline")
+	}
+	if n := starts.Load(); n != 1 {
+		t.Errorf("pipeline started %d times, want 1 (a blink mustn't restart it)", n)
+	}
+}

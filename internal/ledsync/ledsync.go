@@ -135,6 +135,41 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 	}
 }
 
+// Blink returns an update that flashes segments white over whatever the stream
+// is showing, so a person can see which physical piece they are, then steps
+// aside: the source keeps rendering underneath throughout, so the stream
+// carries on as if nothing happened.
+func Blink(segments []int) Update {
+	return func(st *State) {
+		st.Source = &blinkOverlay{under: st.Source, segments: segments, start: time.Now(), now: time.Now}
+	}
+}
+
+// blinkOverlay is a Source that draws a blink over another one.
+type blinkOverlay struct {
+	under    Source
+	segments []int
+	start    time.Time
+	now      func() time.Time
+}
+
+func (b *blinkOverlay) Render(dst []govee.RGB, layout govee.Layout) {
+	b.under.Render(dst, layout)
+	lit, over := govee.BlinkPhase(b.now().Sub(b.start))
+	if over {
+		return
+	}
+	c := govee.RGB{}
+	if lit {
+		c = govee.RGB{R: 255, G: 255, B: 255}
+	}
+	for _, seg := range b.segments {
+		if seg >= 0 && seg < len(dst) {
+			dst[seg] = c
+		}
+	}
+}
+
 // interval is the time between frames at fps, using DefaultFPS when fps is
 // non-positive.
 func interval(fps int) time.Duration {

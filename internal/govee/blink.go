@@ -8,6 +8,18 @@ var blinkStep = 300 * time.Millisecond
 
 const blinkFrames = 6 // 3 on, 3 off: about 1.8 s
 
+// BlinkDuration is how long a blink lasts.
+const BlinkDuration = blinkFrames * 300 * time.Millisecond
+
+// BlinkPhase says, for a blink started elapsed ago, whether its segments are lit
+// now and whether it's over. It's the same rhythm BlinkSegments sends, for
+// blinking inside a running stream.
+func BlinkPhase(elapsed time.Duration) (lit, over bool) {
+	step := BlinkDuration / blinkFrames
+	n := int(elapsed / step)
+	return n%2 == 0, n >= blinkFrames
+}
+
 // BlinkSegments flashes segs white three times over about 1.8 s, everything else
 // black, so a person can see which physical piece those segments are. total is
 // the frame length. It turns streaming on and off around the flashes.

@@ -114,3 +114,36 @@ func TestRunAppliesUpdatesBetweenFrames(t *testing.T) {
 		t.Errorf("BeginStream called %d times, want the stream kept, not restarted", tg.begins)
 	}
 }
+
+// solid fills every segment with one color.
+type solid struct{ c govee.RGB }
+
+func (s solid) Render(dst []govee.RGB, _ govee.Layout) {
+	for i := range dst {
+		dst[i] = s.c
+	}
+}
+
+// A blink flashes its segments white over the running source, then steps
+// aside, leaving the source's frames as they were.
+func TestBlinkOverlay(t *testing.T) {
+	red := govee.RGB{R: 255}
+	white := govee.RGB{R: 255, G: 255, B: 255}
+	var now time.Time
+	o := &blinkOverlay{under: solid{red}, segments: []int{1, 2}, start: now, now: func() time.Time { return now }}
+	layout := govee.SingleRun(4)
+	frame := make([]govee.RGB, 4)
+
+	o.Render(frame, layout)
+	if frame[0] != red || frame[1] != white || frame[2] != white || frame[3] != red {
+		t.Errorf("start of the blink: %v, want segments 1-2 white over red", frame)
+	}
+
+	now = now.Add(govee.BlinkDuration + time.Millisecond)
+	o.Render(frame, layout)
+	for i, c := range frame {
+		if c != red {
+			t.Errorf("after the blink, segment %d = %v, want the source's red", i, c)
+		}
+	}
+}

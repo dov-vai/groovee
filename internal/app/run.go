@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/dov-vai/groovee/internal/albumart"
 	"github.com/dov-vai/groovee/internal/audio"
@@ -44,6 +45,9 @@ type Pipeline struct {
 	// nothing is streaming (not started yet, between retries, or a mode with no
 	// stream).
 	retune func()
+	// send delivers any update to the running stream (nil when not streaming),
+	// waiting for room rather than dropping it, unlike retune.
+	send func(ledsync.Update) bool
 }
 
 // New prepares the pipeline for cfg. Nothing runs until Run.
@@ -67,6 +71,16 @@ func (p *Pipeline) Apply(next config.Config) bool {
 		p.retune()
 	}
 	return true
+}
+
+// Blink flashes segments in the running stream without stopping it, reporting
+// false when nothing is streaming (a scene, off, or between retries), in which
+// case the caller blinks the device directly.
+func (p *Pipeline) Blink(segments []int) bool {
+	p.mu.Lock()
+	send := p.send
+	p.mu.Unlock()
+	return send != nil && send(ledsync.Blink(segments))
 }
 
 // config returns the latest config adopted.
@@ -285,13 +299,23 @@ func (p *Pipeline) stream(ctx context.Context, c govee.SyncTarget, src ledsync.S
 		default: // one is already pending
 		}
 	}
+	p.send = func(u ledsync.Update) bool {
+		select {
+		case updates <- u:
+			return true
+		case <-ctx.Done():
+			return false
+		case <-time.After(time.Second): // the render loop takes one per frame
+			return false
+		}
+	}
 	// Catch up with anything adopted while the stream was being built (say,
 	// while the screen-share picker was open).
 	p.retune()
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.retune = nil
+		p.retune, p.send = nil, nil
 		p.mu.Unlock()
 	}()
 
