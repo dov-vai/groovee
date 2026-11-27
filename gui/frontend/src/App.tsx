@@ -38,8 +38,12 @@ type Section = "device" | "video" | "audio" | "session";
 const moveTo = (cur: DeviceConfig, ip: string, model: string): DeviceConfig => ({
   ip,
   model,
-  placement: model === cur.model ? cur.placement : [],
+  placement: sameModel(model, cur.model) ? cur.placement : [],
 });
+
+// Models compare the way the Go side matches them: "h6046" typed by hand is
+// the same device as the "H6046" discovery reports.
+const sameModel = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
 
 export default function App() {
   const zoom = useZoom();
