@@ -142,11 +142,13 @@ export function SetupCard({
         Your setup
       </SectionHeading>
       <div className="grid grid-cols-[minmax(5.5rem,auto)_11rem_minmax(5.5rem,auto)] justify-center gap-1.5">
-        <div
-          aria-hidden
-          // Drawn in the theme's own accent, so the screen changes with the theme.
-          className="col-start-2 row-start-2 h-[6.2rem] rounded-md border-2 border-border bg-linear-to-br from-accent via-accent/70 to-accent/40"
-        />
+        {/* The monitor: a screen in the theme's own accent, so it changes with
+            the theme, on a neck and foot so it reads as a monitor. */}
+        <div aria-hidden className="col-start-2 row-start-2 flex flex-col items-center">
+          <div className="h-[6.2rem] w-full rounded-md border-2 border-border bg-linear-to-br from-accent via-accent/70 to-accent/40" />
+          <div className="h-3 w-5 bg-border" />
+          <div className="h-1.5 w-16 rounded-full bg-border" />
+        </div>
         {SLOTS.map(({ side, area }) => {
           // An empty slot above or below stays small but never changes size:
           // growing it when a drag starts would shift the card under the cursor.
