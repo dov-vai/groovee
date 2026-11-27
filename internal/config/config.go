@@ -89,7 +89,7 @@ type Placement struct {
 // Video is the screen-mirroring mode: sample the monitor edges onto the bars.
 type Video struct {
 	FPS          int     `json:"fps"`          // capture + stream rate
-	EdgeFrac     float64 `json:"edgeFrac"`     // fraction of width sampled inward from each edge
+	EdgeFrac     float64 `json:"edgeFrac"`     // depth sampled inward from each edge: a fraction of the width at the sides, of the height above and below
 	Smoothing    float64 `json:"smoothing"`    // rise settling time in ms (higher = smoother); 0 = instant
 	FadeOut      float64 `json:"fadeOut"`      // fade-out settling time in ms (higher = longer afterglow); 0 = same as Smoothing
 	Saturation   float64 `json:"saturation"`   // >1 pops
