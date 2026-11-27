@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SunIcon } from "@phosphor-icons/react";
 import { Alert, Card, Spinner } from "@heroui/react";
-import { applyScene, loadConfig, saveConfig, type Device } from "./api";
+import { loadConfig, saveConfig, type Device } from "./api";
 import type { AppConfig, DeviceAddress, DeviceConfig, LayoutConfig, Mode } from "./config";
+import { useAutoSave } from "./hooks/useAutoSave";
 import { useBrightness } from "./hooks/useBrightness";
 import { useDiscovery } from "./hooks/useDiscovery";
 import { useZoom } from "./hooks/useZoom";
 import { ConnectScreen } from "./components/ConnectScreen";
 import { DevicePicker } from "./components/DevicePicker";
 import { SetupCard } from "./components/SetupCard";
-import { SaveButton } from "./components/SaveButton";
+import { SaveStatus } from "./components/SaveStatus";
 import { SettingsModal } from "./components/SettingsModal";
 import { SliderRow } from "./components/ui";
 import { SyncCard } from "./components/SyncCard";
 import { TopBar } from "./components/TopBar";
 
 // App owns the config being edited: panels get their branch of it plus a change
-// handler, and hand back a partial. Nothing is written to disk until Save.
+// handler, and hand back a partial. Every change saves itself shortly after it
+// settles (hooks/useAutoSave), and the daemon applies it to the running sync
+// without a restart where it can.
 //
 // Brightness is the exception, and deliberately so: it isn't config, it's a
 // command the bars remember themselves, so it applies as you drag — the same
@@ -116,21 +119,22 @@ export default function App() {
     [devices, setDevice],
   );
 
-  const save = async () => {
-    if (!cfg) return false;
-    if (cfg.mode === "scene" && !cfg.scene) {
+  const save = useCallback(async (next: AppConfig) => {
+    if (next.mode === "scene" && !next.scene) {
       setError("Pick a scene first, or choose another mode.");
       return false;
     }
     try {
-      await saveConfig(cfg);
+      await saveConfig(next);
       setError("");
       return true;
     } catch (e) {
       setError(`Saving failed: ${e}`);
       return false;
     }
-  };
+  }, []);
+  const autoSave = useAutoSave(cfg, save);
+  const saveNow = useCallback(() => void autoSave.flush(), [autoSave.flush]);
 
   const discovery = { devices, error: scanError, scanning };
   const deviceProps = cfg && {
@@ -163,7 +167,7 @@ export default function App() {
         actions={
           cfg && (
             <>
-              {connected && <SaveButton onSave={save} />}
+              {connected && <SaveStatus status={autoSave.status} onSaveNow={saveNow} />}
               <SettingsModal
                 layout={cfg.layout}
                 session={cfg.session}
@@ -213,15 +217,10 @@ export default function App() {
             onModeChange={(mode: Mode) => setCfg((c) => c && { ...c, mode })}
             onVideoChange={(p) => patch("video", p)}
             onScenePick={async (scene) => {
-              // Saved and played at once: only the mode and the scene are
-              // written, so other unsaved edits stay unsaved.
-              try {
-                await applyScene(scene);
-                setCfg((c) => c && { ...c, mode: "scene", scene });
-                setError("");
-              } catch (e) {
-                setError(`Playing the scene failed: ${e}`);
-              }
+              // Played at once: written now rather than after the usual pause.
+              const next: AppConfig = { ...cfg, mode: "scene", scene };
+              setCfg(next);
+              await autoSave.flush(next);
             }}
           />
         </>

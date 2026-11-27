@@ -18,7 +18,6 @@ import type {
   OnLock,
   PieceInfo,
   Placement,
-  SceneConfig,
   Side,
 } from "./config";
 
@@ -83,9 +82,6 @@ export function sceneIcon(url: string): Promise<string> {
   return icon;
 }
 
-/** Switch the lights to a scene now: saves just the mode and the scene. */
-export const applyScene = (scene: SceneConfig) =>
-  App.ApplyScene(config.Scene.createFrom(scene));
 export const audioSources = App.AudioSources;
 export const getBrightness = App.DeviceBrightness;
 export const setBrightness = App.SetBrightness;

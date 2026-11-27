@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/scenes"
 )
 
@@ -37,18 +36,4 @@ func (a *App) SceneIcon(iconURL string) string {
 		return ""
 	}
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
-}
-
-// ApplyScene switches the lights to a built-in scene right away. It writes only
-// the mode and the scene into the saved config, leaving every other setting as
-// saved (unsaved edits in the window stay unsaved); the daemon sees the change
-// and plays the scene.
-func (a *App) ApplyScene(scene config.Scene) error {
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
-	cfg.Mode = "scene"
-	cfg.Scene = &scene
-	return config.Save(cfg)
 }

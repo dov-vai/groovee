@@ -5,8 +5,8 @@ import type { SceneConfig } from "../config";
 import { SectionHeading, cx } from "./ui";
 
 // The device's built-in scenes, grouped as in the Govee app. Picking one plays
-// it straight away: the device runs it by itself, so there's nothing to tune
-// and nothing to wait for a Save.
+// it straight away: the device runs it by itself, so there's nothing to tune,
+// and the pick is saved at once rather than after the usual pause.
 
 export function ScenePanel({
   model,

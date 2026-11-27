@@ -3,8 +3,8 @@ import { getBrightness, setBrightness } from "../api";
 
 // Brightness is a one-off device command, not synced config — the device
 // persists its own level. So it behaves like the tray's scroll-to-dim rather
-// than like the rest of this window: moving the slider reaches the bars on its
-// own, and Save has nothing to do with it.
+// than like the rest of this window: moving the slider goes straight to the
+// bars, not through the config file and the daemon.
 //
 // The push waits for the slider to settle. Dragging from 20 to 80 would
 // otherwise put sixty UDP commands on the wire to land on the one that matters.
