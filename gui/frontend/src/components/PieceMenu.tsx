@@ -30,10 +30,16 @@ export function PieceMenu({
   onBlink: () => Promise<void>;
 }) {
   const [blinking, setBlinking] = useState(false);
+  const [blinkError, setBlinkError] = useState("");
+  // A failure is shown here, by the button that caused it, rather than in the
+  // window's banner far from where you're looking.
   const blink = async () => {
     setBlinking(true);
+    setBlinkError("");
     try {
       await onBlink();
+    } catch (e) {
+      setBlinkError(`Couldn't blink: ${e}`);
     } finally {
       setBlinking(false);
     }
@@ -87,6 +93,7 @@ export function PieceMenu({
         {blinking && <Spinner color="current" size="sm" />}
         Blink this light
       </Button>
+      {blinkError && <p className="text-xs text-danger">{blinkError}</p>}
     </div>
   );
 }
