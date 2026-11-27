@@ -205,7 +205,9 @@ export function SetupCard({
       </div>
 
       {/* The piece follows the pointer while it's dragged. */}
-      {drag && (
+      {/* Checked against the lists, which a model or layout change during
+          the drag could shorten. */}
+      {drag && pieces[drag.index] && placements[drag.index] && (
         <div
           className="pointer-events-none fixed top-0 left-0 z-50 opacity-90"
           ref={ghost}
