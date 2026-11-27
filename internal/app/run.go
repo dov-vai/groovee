@@ -112,12 +112,14 @@ func runAudio(ctx context.Context, cfg config.Config, c govee.SyncTarget) error 
 	// Every audio effect reads the same bass meter, so open capture once and let
 	// the effect choose how to render it.
 	cap, err := audio.Open(audio.Options{
-		Source:       a.Source,
-		BassCutoffHz: bb.BassCutoffHz,
-		Attack:       bb.Attack,
-		Release:      bb.Release,
-		Gain:         bb.Gain,
-		Contrast:     bb.Contrast,
+		Source: a.Source,
+		Tuning: audio.Tuning{
+			BassCutoffHz: bb.BassCutoffHz,
+			Attack:       bb.Attack,
+			Release:      bb.Release,
+			Gain:         bb.Gain,
+			Contrast:     bb.Contrast,
+		},
 	})
 	if err != nil {
 		return err

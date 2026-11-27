@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -61,11 +62,18 @@ const (
 	bandRelease = 0.10
 )
 
-// Options tunes audio capture and bass analysis. Zero fields take defaults.
+// Options configures audio capture. Zero fields take defaults.
 type Options struct {
 	// Source is the PulseAudio source to record. "" records the default sink's
 	// monitor (system output). Otherwise a specific monitor name.
 	Source string
+	// Tuning is the starting bass analysis; Tune changes it later.
+	Tuning Tuning
+}
+
+// Tuning shapes the bass analysis. Unlike the source, it can change while
+// capturing (see Tune). Zero fields take defaults.
+type Tuning struct {
 	// BassCutoffHz is the low-pass corner isolating the bass band.
 	BassCutoffHz float64
 	// Attack/Release are the envelope smoothing factors (0,1]: Attack is the
@@ -79,29 +87,32 @@ type Options struct {
 	Contrast float64
 }
 
-func (o Options) withDefaults() Options {
-	if o.BassCutoffHz <= 0 {
-		o.BassCutoffHz = defaultBassCutoffHz
+func (t Tuning) withDefaults() Tuning {
+	if t.BassCutoffHz <= 0 {
+		t.BassCutoffHz = defaultBassCutoffHz
 	}
-	if o.Attack <= 0 || o.Attack > 1 {
-		o.Attack = defaultAttack
+	if t.Attack <= 0 || t.Attack > 1 {
+		t.Attack = defaultAttack
 	}
-	if o.Release <= 0 || o.Release > 1 {
-		o.Release = defaultRelease
+	if t.Release <= 0 || t.Release > 1 {
+		t.Release = defaultRelease
 	}
-	if o.Gain <= 0 {
-		o.Gain = defaultGain
+	if t.Gain <= 0 {
+		t.Gain = defaultGain
 	}
-	if o.Contrast < 1 {
-		o.Contrast = defaultContrast
+	if t.Contrast < 1 {
+		t.Contrast = defaultContrast
 	}
-	return o
+	return t
 }
 
 // Capturer records and analyzes system audio. It implements Meter.
 type Capturer struct {
-	cmd  *exec.Cmd
-	opts Options
+	cmd *exec.Cmd
+
+	// tuning is read by the analysis goroutine once per chunk and swapped whole
+	// by Tune, so a retune never lands half-applied.
+	tuning atomic.Pointer[Tuning]
 
 	mu    sync.RWMutex
 	bass  float64
@@ -111,8 +122,6 @@ type Capturer struct {
 // Open starts capturing per opts (zero value = default sink monitor with
 // default tuning). Call Close when done.
 func Open(opts Options) (*Capturer, error) {
-	opts = opts.withDefaults()
-
 	monitor := opts.Source
 	if monitor == "" {
 		monitor = defaultMonitorSource()
@@ -137,9 +146,17 @@ func Open(opts Options) (*Capturer, error) {
 		return nil, fmt.Errorf("start parec (is pulseaudio/pipewire-pulse running?): %w", err)
 	}
 
-	c := &Capturer{cmd: cmd, opts: opts}
+	c := &Capturer{cmd: cmd}
+	c.Tune(opts.Tuning)
 	go c.analyze(bufio.NewReaderSize(stdout, chunkSamples*2*4))
 	return c, nil
+}
+
+// Tune changes the bass analysis of a running capture; it applies from the next
+// chunk (~10ms). Safe to call from any goroutine.
+func (c *Capturer) Tune(t Tuning) {
+	t = t.withDefaults()
+	c.tuning.Store(&t)
 }
 
 // pactlTimeout bounds the default-sink lookup. It's a local IPC call that
@@ -173,10 +190,8 @@ func defaultMonitorSource() string {
 // and the onset flags. The bass path is the original one-pole low-pass envelope;
 // the bands come from a Hann-windowed FFT over a sliding window.
 func (c *Capturer) analyze(r io.Reader) {
-	// One-pole low-pass coefficient for the bass corner.
-	dt := 1.0 / float64(sampleRate)
-	rc := 1.0 / (2 * math.Pi * c.opts.BassCutoffHz)
-	alpha := dt / (rc + dt)
+	var tune *Tuning // the tuning alpha was derived from
+	var alpha float64
 
 	raw := make([]byte, chunkSamples*2)
 	chunk := make([]float64, chunkSamples)
@@ -194,6 +209,13 @@ func (c *Capturer) analyze(r io.Reader) {
 	for {
 		if _, err := io.ReadFull(r, raw); err != nil {
 			return // capture ended
+		}
+		if t := c.tuning.Load(); t != tune {
+			tune = t
+			// One-pole low-pass coefficient for the bass corner.
+			dt := 1.0 / float64(sampleRate)
+			rc := 1.0 / (2 * math.Pi * tune.BassCutoffHz)
+			alpha = dt / (rc + dt)
 		}
 
 		// Decode the chunk once: feed the bass low-pass RMS and keep the raw
@@ -222,14 +244,14 @@ func (c *Capturer) analyze(r io.Reader) {
 		// Asymmetric smoothing: quicker rise, slow fall → a smooth bounce
 		// instead of snapping straight to each transient.
 		if norm > level {
-			level += c.opts.Attack * (norm - level)
+			level += tune.Attack * (norm - level)
 		} else {
-			level += c.opts.Release * (norm - level)
+			level += tune.Release * (norm - level)
 		}
 
 		// Contrast (power curve) darkens the resting baseline, then manual gain
 		// on top of auto-gain, clamped back into range.
-		out := math.Pow(level, c.opts.Contrast) * c.opts.Gain
+		out := math.Pow(level, tune.Contrast) * tune.Gain
 		if out > 1 {
 			out = 1
 		}
