@@ -684,3 +684,54 @@ func TestPickedMusicEdit(t *testing.T) {
 		t.Error("a session preference counted as picking an effect")
 	}
 }
+
+// Lights switched off outside groovee (the Govee app, the button) while a mode
+// runs: the power switch must still switch them on.
+func TestPowerOnWhileRunning(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	r := newPowerRig(t, cfg)
+	defer r.stop()
+	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	r.drain()
+
+	r.power(t, true)
+	r.expect(t, "power on")
+}
+
+// Picking the mode already selected, from the tray, switches the lights back
+// on after the power switch turned them off.
+func TestRepickSameModeWhilePoweredOff(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	r := newPowerRig(t, cfg)
+	defer r.stop()
+	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	r.drain()
+	r.power(t, false)
+	r.expect(t, "power off")
+
+	if err := r.d.SetMode("audio"); err != nil {
+		t.Fatal(err)
+	}
+	r.expect(t, "power on")
+	waitFor(t, "audio running again", func() bool { return r.running.Load() == 1 })
+}
+
+// Picking the running mode with the lights on changes nothing: no power
+// command, no restart.
+func TestRepickSameModeWhileOn(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = "audio"
+	r := newPowerRig(t, cfg)
+	defer r.stop()
+	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	r.drain()
+	if err := r.d.SetMode("audio"); err != nil {
+		t.Fatal(err)
+	}
+	r.quiet(t)
+	if n := r.starts.Load(); n != 1 {
+		t.Errorf("pipeline started %d times, want 1", n)
+	}
+}

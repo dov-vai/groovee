@@ -6,7 +6,9 @@ import { getPower, onPowerChanged, setPower } from "../api";
 // the tray, another window), and set as a one-off command, through the daemon
 // when it runs so it parks or resumes what plays.
 
-/** An announcement this soon after a local switch is its own echo. */
+/** An announcement of the value just switched to, this soon after, is its
+ *  own echo. One of the other value is news (a pending save switched the
+ *  lights back on, a lock) and is always followed. */
 const ECHO_MS = 1500;
 
 export interface Power {
@@ -18,12 +20,13 @@ export interface Power {
 
 export function usePower(ip: string): Power {
   const [on, setOn] = useState<boolean | undefined>(undefined);
-  const lastSet = useRef(0);
+  const lastSet = useRef({ at: 0, on: true });
 
   useEffect(
     () =>
       onPowerChanged((next) => {
-        if (Date.now() - lastSet.current < ECHO_MS) return;
+        const last = lastSet.current;
+        if (next === last.on && Date.now() - last.at < ECHO_MS) return;
         setOn(next);
       }),
     [],
@@ -31,7 +34,7 @@ export function usePower(ip: string): Power {
 
   const set = useCallback(
     (next: boolean) => {
-      lastSet.current = Date.now();
+      lastSet.current = { at: Date.now(), on: next };
       setOn(next);
       if (ip) void setPower(ip, next).catch(() => {});
     },

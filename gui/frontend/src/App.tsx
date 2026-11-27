@@ -248,7 +248,13 @@ export default function App() {
           <Card className="mb-3.5 flex-row items-center gap-3 px-4 py-2.5">
             {/* The whole device: off parks what plays (keeping the mode) and
                 on resumes it. Unknown until read: shown on. */}
-            <Switch aria-label="Power" isSelected={power.on ?? true} onChange={power.set}>
+            <Switch
+              aria-label="Power"
+              isSelected={power.on ?? true}
+              // A pending edit is written first: landing after the switch,
+              // it would count as picking something and switch them back on.
+              onChange={(on) => void autoSave.flush().finally(() => power.set(on))}
+            >
               <Switch.Control>
                 <Switch.Thumb>
                   <PowerIcon className="size-3" weight="bold" />
@@ -286,7 +292,9 @@ export default function App() {
               if (playNow) {
                 const next = play(cfg);
                 setCfg(next);
-                void autoSave.flush(next);
+                // Picking again what's already picked changes nothing on disk;
+                // with the lights switched off it still means "play this".
+                void autoSave.flush(next).then(() => power.on === false && power.set(true));
               } else {
                 setCfg((c) => c && play(c));
               }
@@ -296,6 +304,7 @@ export default function App() {
               const next: AppConfig = { ...cfg, mode: "scene", deviceMode: "scene", scene };
               setCfg(next);
               await autoSave.flush(next);
+              if (power.on === false) power.set(true); // see onEffectChange
             }}
           />
         </>

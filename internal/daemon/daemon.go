@@ -90,7 +90,8 @@ type Daemon struct {
 	// sleep. Both are replaced in tests.
 	lights        lights
 	sessionEvents func(context.Context) (<-chan session.Event, error)
-	powers        chan bool // power switch requests from GUI windows
+	powers        chan bool     // power switch requests from GUI windows
+	repicks       chan struct{} // a mode picked again (the tray), which switches the lights on
 }
 
 // lights is how the daemon sends one-off commands to the device, outside the
@@ -150,6 +151,7 @@ func New() *Daemon {
 		reloads: make(chan chan struct{}, 8),
 		blinks:  make(chan []int, 4),
 		powers:  make(chan bool, 4),
+		repicks: make(chan struct{}, 4),
 		lights:  lanLights{},
 
 		sessionEvents: watchSession,
@@ -263,6 +265,13 @@ func (d *Daemon) Run(ctx context.Context) error {
 		case on := <-d.powers:
 			d.handlePower(on)
 
+		case <-d.repicks:
+			// Picking the mode already selected writes no change, so the
+			// reload doesn't see a pick; it still means "play this".
+			if d.userOff {
+				d.handlePower(true)
+			}
+
 		case segments := <-d.blinks:
 			// Off the loop: handing the blink to a stream can wait a frame,
 			// and blinking the device directly takes about two seconds.
@@ -331,6 +340,12 @@ func (d *Daemon) SetMode(mode string) error {
 		return err
 	}
 	d.Reload()
+	if mode != "off" {
+		select {
+		case d.repicks <- struct{}{}:
+		default:
+		}
+	}
 	return nil
 }
 
@@ -679,9 +694,18 @@ func (d *Daemon) handlePower(on bool) {
 			log.Printf("powering the lights on: %v", err)
 		}
 		d.lightsOn = true
+		if d.cancel == nil && d.wantRun(cfg) {
+			d.start(cfg)
+		}
+		return
 	}
-	if d.cancel == nil && d.wantRun(cfg) {
-		d.start(cfg) // switches the lights on when they're off
+	// Restarted with the lights taken as off, so the start switches them on
+	// and settles before streaming, whatever they're really doing: they may
+	// have been switched off outside groovee (the Govee app, the button).
+	d.stop()
+	d.lightsOn = false
+	if d.wantRun(cfg) {
+		d.start(cfg)
 	}
 }
 
