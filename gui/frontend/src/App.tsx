@@ -194,12 +194,13 @@ export default function App() {
         </Alert>
       )}
 
+      {connected && <SaveStatus status={autoSave.status} onSaveNow={saveNow} />}
+
       <TopBar
         device={connected && deviceProps && <DevicePicker {...deviceProps} />}
         actions={
           cfg && (
             <>
-              {connected && <SaveStatus status={autoSave.status} onSaveNow={saveNow} />}
               <SettingsModal
                 layout={cfg.layout}
                 session={cfg.session}
