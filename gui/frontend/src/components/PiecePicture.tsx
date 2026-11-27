@@ -19,8 +19,12 @@ function turnFor({ side, lying, reversed }: Placement): number {
   return reversed ? -turn : turn;
 }
 
-/** Height of a standing piece, in px. */
-const SIZE = 72;
+/** Height of a standing piece, in rem, so it follows the window's zoom (which
+ *  scales the root font size) like the monitor drawing beside it. */
+const SIZE_REM = 4.5;
+
+/** The current size of one rem in px. */
+const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 export function PiecePicture({
   model,
@@ -34,6 +38,9 @@ export function PiecePicture({
   placement: Placement;
 }) {
   const src = useDeviceImage(model, !!product);
+  // The cropping below works in px; a zoom change re-renders the window, so
+  // this is re-read at the new scale.
+  const SIZE = SIZE_REM * remPx();
   const [c0, c1] = piece.crop;
   if (!src || c1 <= c0) {
     return <DeviceIcon className="text-muted" model={model} product={product} />;
