@@ -111,6 +111,17 @@ export default function App() {
     if (targetIp && !scanning) void brightness.syncFromDevice(targetIp);
   }, [targetIp, scanning, brightness.syncFromDevice]);
 
+  // Brightness lives on the device, not in the config file, so a change made
+  // elsewhere (the tray, the Govee app) never announces itself. Re-read it when
+  // the window gets focus again: coming back to the window is when it matters.
+  useEffect(() => {
+    const refresh = () => {
+      if (targetIp && !scanning) void brightness.syncFromDevice(targetIp);
+    };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [targetIp, scanning, brightness.syncFromDevice]);
+
   const selectDevice = useCallback(
     (ip: string) => {
       const d = devices.find((x) => x.IP === ip);
