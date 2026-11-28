@@ -116,7 +116,7 @@ func picked(prev, next config.DeviceConfig) bool {
 func (dev *device) power(on bool, s sessionState) {
 	if !on {
 		dev.userOff = true
-		dev.stop() // let the pipeline leave streaming mode before the lights go out
+		dev.stopForPowerOff()
 		if err := dev.d.setPower(dev.cfg, false); err != nil {
 			log.Printf("%s: powering the lights off: %v", dev.cfg.IP, err)
 		}
@@ -157,7 +157,7 @@ func (dev *device) syncSession(s sessionState) {
 		return
 	}
 	if !want {
-		dev.stop() // let the pipeline leave streaming mode before the lights go out
+		dev.stopForPowerOff()
 		if err := dev.d.setPower(dev.cfg, false); err != nil {
 			log.Printf("%s: powering the lights off: %v", dev.cfg.IP, err)
 		}
@@ -202,10 +202,11 @@ func shouldRun(dev config.DeviceConfig, prefs config.Session, locked, sleeping b
 // default the moment the daemon exits. That's the whole point of switching them
 // off here.
 func (dev *device) shutdown(prefs config.Session) {
-	dev.stop()
 	if !dev.lightsOn || !powerOffOnExit(prefs, dev.cfg) {
+		dev.stop()
 		return
 	}
+	dev.stopForPowerOff()
 	if err := dev.d.setPower(dev.cfg, false); err != nil {
 		log.Printf("%s: powering the lights off on exit: %v", dev.cfg.IP, err)
 	}
@@ -278,8 +279,12 @@ func (dev *device) ended(done chan struct{}) {
 	dev.gaveUp = true
 }
 
-// powerSettle is how long the device is given to finish switching on before the
-// streaming handshake is sent after it. Only paid when the lights were off.
+// powerSettle is how long the device is given to settle between a power change
+// and a streaming change, in either order. After a power-on it lets the device
+// finish switching on before the streaming handshake; after the end of a stream
+// it lets the device leave streaming before the power-off, which it otherwise
+// ignores. Only paid when something actually changed: the lights were off, or a
+// stream was running.
 const powerSettle = 400 * time.Millisecond
 
 // Restart pacing after the pipeline fails on its own.
@@ -354,6 +359,20 @@ func (dev *device) supervise(ctx context.Context, p pipeline, cfg config.DeviceC
 		case <-time.After(backoff):
 		}
 		backoff = min(backoff*2, maxBackoff)
+	}
+}
+
+// stopForPowerOff stops the pipeline, then gives the device the settle to leave
+// streaming before the power-off that follows, which it ignores if it arrives
+// right behind the end of the stream. Nothing waits when nothing was running.
+//
+// The wait is deliberately not tied to the daemon's context: at exit that is
+// already cancelled, and exit is exactly when the power-off must land.
+func (dev *device) stopForPowerOff() {
+	wasRunning := dev.running()
+	dev.stop()
+	if wasRunning {
+		time.Sleep(dev.d.settle)
 	}
 }
 

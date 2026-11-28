@@ -224,6 +224,35 @@ func TestPowerIsPerDevice(t *testing.T) {
 	})
 }
 
+// A lamp ignores a power-off that arrives right after streaming ends, so the
+// device waits the settle between stopping a running stream and switching off.
+// A device with nothing running has nothing to leave and isn't made to wait.
+func TestPowerOffWaitsForStreamToSettle(t *testing.T) {
+	const settle = 200 * time.Millisecond
+	r := newRig(t, setup(lightBar(ipA, "audio")), func(r *rig) { r.d.settle = settle })
+	defer r.stop()
+	waitFor(t, "running", func() bool { return r.of(ipA).running.Load() == 1 })
+	r.drain()
+
+	// timeOff sends the power-off and reports how long the lamp took to hear it.
+	timeOff := func() time.Duration {
+		start := time.Now()
+		r.d.SetPower(ipA, false)
+		r.expect(t, ipA+" power off")
+		return time.Since(start)
+	}
+
+	if got := timeOff(); got < settle {
+		t.Errorf("a streaming device was switched off after %s, want at least %s after the stop", got, settle)
+	}
+	if r.of(ipA).running.Load() != 0 {
+		t.Error("the pipeline still runs after power off")
+	}
+	if got := timeOff(); got >= settle/2 {
+		t.Errorf("an idle device was switched off after %s, want no wait", got)
+	}
+}
+
 // All on switches on the devices that are off and leaves the rest alone: a
 // device already streaming isn't restarted, nor sent a power command.
 func TestAllOnLeavesRunningDevicesAlone(t *testing.T) {
@@ -443,6 +472,7 @@ func newRig(t *testing.T, cfg config.Config, prepare ...func(*rig)) *rig {
 	r := &rig{runs: newRuns(), calls: make(chan string, 32), session: make(chan session.Event)}
 	r.d = New()
 	r.d.lights = fakeLights{r.calls}
+	r.d.settle = 0 // the lamp isn't real; tests that care set it
 	r.d.sessionEvents = func(context.Context) (<-chan session.Event, error) { return r.session, nil }
 	r.d.newPipeline = r.pipeline
 	for _, f := range prepare {

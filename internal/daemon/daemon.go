@@ -55,6 +55,11 @@ type Daemon struct {
 	// nothing.
 	newPipeline func(config.DeviceConfig, app.Captures) pipeline
 
+	// settle is how long a device is given between a stream starting or ending
+	// and the power command or handshake that follows; powerSettle, shortened in
+	// tests.
+	settle time.Duration
+
 	// lights sends one-off device commands; sessionEvents watches lock and
 	// sleep. Both are replaced in tests.
 	lights        lights
@@ -170,6 +175,7 @@ func New() *Daemon {
 		ended:   make(chan ending),
 		lights:  lanLights{},
 		devices: map[string]*device{},
+		settle:  powerSettle,
 
 		sessionEvents: watchSession,
 		newPipeline: func(dev config.DeviceConfig, caps app.Captures) pipeline {
