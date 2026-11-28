@@ -225,12 +225,16 @@ func (p devicePanel) sync(dev daemon.DeviceStatus) {
 }
 
 // listen runs f on each click of item until done closes, which is when the
-// menu holding the item has been replaced.
+// menu holding the item has been replaced. Removing the item closes its click
+// channel, which is no click, so that ends it too.
 func listen(done <-chan struct{}, item *systray.MenuItem, f func()) {
 	go func() {
 		for {
 			select {
-			case <-item.ClickedCh:
+			case _, ok := <-item.ClickedCh:
+				if !ok {
+					return
+				}
 				f()
 			case <-done:
 				return

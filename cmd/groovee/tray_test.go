@@ -2,7 +2,11 @@ package main
 
 import (
 	"slices"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"fyne.io/systray"
 
 	"github.com/dov-vai/groovee/internal/daemon"
 )
@@ -69,5 +73,22 @@ func TestEmptyUpdatesRebuildOnce(t *testing.T) {
 	}
 	if !needsRebuild(true, shape, menuShape(twoDevices)) {
 		t.Fatal("a changed shape must rebuild")
+	}
+}
+
+// Removing an item on a rebuild closes its click channel. That is not a click:
+// a listener that took it for one would, say, quit the daemon from Quit.
+func TestListenIgnoresAClosedItem(t *testing.T) {
+	item := &systray.MenuItem{ClickedCh: make(chan struct{})}
+	var clicks atomic.Int32
+	done := make(chan struct{})
+	defer close(done)
+	listen(done, item, func() { clicks.Add(1) })
+
+	item.ClickedCh <- struct{}{}
+	close(item.ClickedCh)
+	time.Sleep(50 * time.Millisecond)
+	if n := clicks.Load(); n != 1 {
+		t.Fatalf("one click and a close ran the action %d times, want 1", n)
 	}
 }
