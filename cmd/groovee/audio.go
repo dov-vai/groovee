@@ -29,11 +29,14 @@ func runAudio(args []string) error {
 	defer c.Close()
 
 	fmt.Println("Capturing system audio (default sink monitor)...")
-	cap, err := audio.Open(audio.Options{})
+	rec, err := audio.Record("")
 	if err != nil {
 		return err
 	}
-	defer cap.Close()
+	defer rec.Close()
+	ch, cancel := rec.Subscribe()
+	defer cancel()
+	meter := audio.Analyze(ch, audio.Tuning{})
 
 	layout := c.Layout()
 	fmt.Printf("Bass-bounce on a %s (%d segments, %d columns). Play something. Ctrl-C to stop.\n",
@@ -42,7 +45,7 @@ func runAudio(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	src := &audio.BassBounce{Meter: cap}
+	src := &audio.BassBounce{Meter: meter}
 	err = ledsync.Run(ctx, c, src, ledsync.Options{FPS: 30, DeltaThreshold: 2})
 	if err == context.Canceled {
 		return nil

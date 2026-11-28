@@ -189,11 +189,14 @@ func (p *Pipeline) runAudio(ctx context.Context, cfg config.Config, c govee.Sync
 	// Every audio effect reads the same bass meter, so open capture once and let
 	// the effect choose how to render it. The source it records is fixed here,
 	// which is why a change to it restarts.
-	cap, err := audio.Open(audio.Options{Source: a.Source, Tuning: tuning(a.BassBounce)})
+	rec, err := audio.Record(a.Source)
 	if err != nil {
 		return err
 	}
-	defer cap.Close()
+	defer rec.Close()
+	ch, cancel := rec.Subscribe()
+	defer cancel()
+	meter := audio.Analyze(ch, tuning(a.BassBounce))
 
 	// The album theme watches the media player in the background, so each
 	// palette gets a context of its own, ended when it's replaced or the stream
@@ -208,14 +211,14 @@ func (p *Pipeline) runAudio(ctx context.Context, cfg config.Config, c govee.Sync
 	}
 
 	theme := setTheme(a.BassBounce.Theme)
-	src, err := newEffect(a.Effect, cap, theme)
+	src, err := newEffect(a.Effect, meter, theme)
 	if err != nil {
 		return err
 	}
 	cur := a // what the effect and theme were built from
 	tune := func(st *ledsync.State, next config.Config) {
 		n := next.Audio
-		cap.Tune(tuning(n.BassBounce))
+		meter.Tune(tuning(n.BassBounce))
 		st.FPS = n.FPS
 		st.Layout, _ = Arrange(next)
 
@@ -226,7 +229,7 @@ func (p *Pipeline) runAudio(ctx context.Context, cfg config.Config, c govee.Sync
 			theme = setTheme(n.BassBounce.Theme)
 		}
 		if themeChanged || n.Effect != cur.Effect {
-			if src, err := newEffect(n.Effect, cap, theme); err == nil {
+			if src, err := newEffect(n.Effect, meter, theme); err == nil {
 				st.Source = src
 			} else {
 				log.Printf("audio: keeping the current effect: %v", err)

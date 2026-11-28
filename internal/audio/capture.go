@@ -11,11 +11,9 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"math"
 	"os/exec"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -62,15 +60,6 @@ const (
 	bandRelease = 0.10
 )
 
-// Options configures audio capture. Zero fields take defaults.
-type Options struct {
-	// Source is the PulseAudio source to record. "" records the default sink's
-	// monitor (system output). Otherwise a specific monitor name.
-	Source string
-	// Tuning is the starting bass analysis; Tune changes it later.
-	Tuning Tuning
-}
-
 // Tuning shapes the bass analysis. Unlike the source, it can change while
 // capturing (see Tune). Zero fields take defaults.
 type Tuning struct {
@@ -106,23 +95,26 @@ func (t Tuning) withDefaults() Tuning {
 	return t
 }
 
-// Capturer records and analyzes system audio. It implements Meter.
-type Capturer struct {
-	cmd *exec.Cmd
+// subscriberBuffer is how many chunks (~85ms) a subscriber may fall behind
+// before it starts losing them.
+const subscriberBuffer = 8
 
-	// tuning is read by the analysis goroutine once per chunk and swapped whole
-	// by Tune, so a retune never lands half-applied.
-	tuning atomic.Pointer[Tuning]
+// Recorder records system audio and fans each decoded chunk out to any number
+// of subscribers, so several analyses can share one parec process.
+type Recorder struct {
+	stop func() error  // ends the source of the audio; nil for none
+	done chan struct{} // closed once the reader has finished
 
-	mu    sync.RWMutex
-	bass  float64
-	bands [3]float64
+	mu     sync.Mutex
+	subs   map[chan []float64]struct{}
+	ended  bool
+	closed sync.Once
 }
 
-// Open starts capturing per opts (zero value = default sink monitor with
-// default tuning). Call Close when done.
-func Open(opts Options) (*Capturer, error) {
-	monitor := opts.Source
+// Record starts recording source ("" = the default sink's monitor, i.e. system
+// output). Call Close when done.
+func Record(source string) (*Recorder, error) {
+	monitor := source
 	if monitor == "" {
 		monitor = defaultMonitorSource()
 	}
@@ -146,17 +138,91 @@ func Open(opts Options) (*Capturer, error) {
 		return nil, fmt.Errorf("start parec (is pulseaudio/pipewire-pulse running?): %w", err)
 	}
 
-	c := &Capturer{cmd: cmd}
-	c.Tune(opts.Tuning)
-	go c.analyze(bufio.NewReaderSize(stdout, chunkSamples*2*4))
-	return c, nil
+	return newRecorder(stdout, func() error {
+		cmd.Process.Signal(syscall.SIGTERM)
+		cmd.Wait()
+		return nil
+	}), nil
 }
 
-// Tune changes the bass analysis of a running capture; it applies from the next
-// chunk (~10ms). Safe to call from any goroutine.
-func (c *Capturer) Tune(t Tuning) {
-	t = t.withDefaults()
-	c.tuning.Store(&t)
+// newRecorder reads s16le mono PCM from r until it ends. stop is called by
+// Close to end the source of r.
+func newRecorder(r io.Reader, stop func() error) *Recorder {
+	rec := &Recorder{
+		stop: stop,
+		done: make(chan struct{}),
+		subs: make(map[chan []float64]struct{}),
+	}
+	go rec.read(bufio.NewReaderSize(r, chunkSamples*2*4))
+	return rec
+}
+
+// read decodes chunks and hands each to every subscriber until the input ends,
+// then closes them all.
+func (r *Recorder) read(in io.Reader) {
+	defer close(r.done)
+	raw := make([]byte, chunkSamples*2)
+	for {
+		if _, err := io.ReadFull(in, raw); err != nil {
+			break // capture ended
+		}
+		// Subscribers share this slice read-only, so each chunk gets a fresh one.
+		chunk := make([]float64, chunkSamples)
+		for i := range chunk {
+			chunk[i] = float64(int16(raw[2*i])|int16(raw[2*i+1])<<8) / 32768.0
+		}
+		r.mu.Lock()
+		for ch := range r.subs {
+			select {
+			case ch <- chunk:
+			default: // this subscriber is behind: it loses the chunk, the rest don't wait
+			}
+		}
+		r.mu.Unlock()
+	}
+
+	r.mu.Lock()
+	r.ended = true
+	for ch := range r.subs {
+		close(ch)
+		delete(r.subs, ch)
+	}
+	r.mu.Unlock()
+}
+
+// Subscribe returns a channel of the chunks recorded from now on, each
+// chunkSamples long and shared between subscribers, so read-only. It closes when
+// the recording ends or cancel is called. A subscriber that falls more than a few
+// chunks behind loses chunks rather than stalling the others.
+func (r *Recorder) Subscribe() (chunks <-chan []float64, cancel func()) {
+	ch := make(chan []float64, subscriberBuffer)
+	r.mu.Lock()
+	if r.ended {
+		close(ch)
+	} else {
+		r.subs[ch] = struct{}{}
+	}
+	r.mu.Unlock()
+
+	return ch, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if _, ok := r.subs[ch]; ok {
+			delete(r.subs, ch)
+			close(ch)
+		}
+	}
+}
+
+// Close stops the recording; subscribers' channels close.
+func (r *Recorder) Close() error {
+	r.closed.Do(func() {
+		if r.stop != nil {
+			r.stop()
+		}
+	})
+	<-r.done
+	return nil
 }
 
 // pactlTimeout bounds the default-sink lookup. It's a local IPC call that
@@ -184,156 +250,4 @@ func defaultMonitorSource() string {
 		return ""
 	}
 	return sink + ".monitor"
-}
-
-// analyze reads mono PCM chunks and updates the bass level, the per-band levels,
-// and the onset flags. The bass path is the original one-pole low-pass envelope;
-// the bands come from a Hann-windowed FFT over a sliding window.
-func (c *Capturer) analyze(r io.Reader) {
-	var tune *Tuning // the tuning alpha was derived from
-	var alpha float64
-
-	raw := make([]byte, chunkSamples*2)
-	chunk := make([]float64, chunkSamples)
-	ring := make([]float64, fftSize) // sliding sample window for the FFT
-	window := hann(fftSize)
-	fre := make([]float64, fftSize)
-	fim := make([]float64, fftSize)
-
-	var lp float64 // low-pass filter state
-	var peak = silenceFloor
-	var level float64
-	bandDispPeak := [3]float64{silenceFloor, silenceFloor, silenceFloor}
-	var bandLevel [3]float64 // smoothed RMS band levels for Bands()
-
-	for {
-		if _, err := io.ReadFull(r, raw); err != nil {
-			return // capture ended
-		}
-		if t := c.tuning.Load(); t != tune {
-			tune = t
-			// One-pole low-pass coefficient for the bass corner.
-			dt := 1.0 / float64(sampleRate)
-			rc := 1.0 / (2 * math.Pi * tune.BassCutoffHz)
-			alpha = dt / (rc + dt)
-		}
-
-		// Decode the chunk once: feed the bass low-pass RMS and keep the raw
-		// samples to slide into the FFT window.
-		var sumSq float64
-		for i := 0; i < len(raw); i += 2 {
-			s := float64(int16(raw[i])|int16(raw[i+1])<<8) / 32768.0
-			chunk[i/2] = s
-			lp += alpha * (s - lp)
-			sumSq += lp * lp
-		}
-		rms := math.Sqrt(sumSq / float64(chunkSamples))
-
-		// Auto-gain: normalize against a slowly-decaying peak so loudness
-		// changes don't just scale brightness.
-		if rms > peak {
-			peak = rms
-		} else {
-			peak *= peakDecay
-		}
-		norm := 0.0
-		if rms > silenceFloor && peak > silenceFloor {
-			norm = math.Min(rms/peak, 1)
-		}
-
-		// Asymmetric smoothing: quicker rise, slow fall → a smooth bounce
-		// instead of snapping straight to each transient.
-		if norm > level {
-			level += tune.Attack * (norm - level)
-		} else {
-			level += tune.Release * (norm - level)
-		}
-
-		// Contrast (power curve) darkens the resting baseline, then manual gain
-		// on top of auto-gain, clamped back into range.
-		out := math.Pow(level, tune.Contrast) * tune.Gain
-		if out > 1 {
-			out = 1
-		}
-
-		// Slide the new hop into the FFT window and transform it.
-		copy(ring, ring[chunkSamples:])
-		copy(ring[fftSize-chunkSamples:], chunk)
-		for i := range ring {
-			fre[i] = ring[i] * window[i]
-			fim[i] = 0
-		}
-		fft(fre, fim)
-
-		// Per-band RMS energy over the window, for the smoothed display bands.
-		var bandSumSq [3]float64
-		var bandCount [3]int
-		for k := 1; k < fftSize/2; k++ {
-			freq := float64(k) * sampleRate / fftSize
-			mag := math.Hypot(fre[k], fim[k])
-			for b := range bandRanges {
-				if freq >= bandRanges[b][0] && freq < bandRanges[b][1] {
-					bandSumSq[b] += mag * mag
-					bandCount[b]++
-				}
-			}
-		}
-		for b := range bandSumSq {
-			// Normalize each band's RMS against its own decaying peak, then
-			// smooth it so Bands() doesn't flicker.
-			rms := 0.0
-			if bandCount[b] > 0 {
-				rms = math.Sqrt(bandSumSq[b] / float64(bandCount[b]))
-			}
-			if rms > bandDispPeak[b] {
-				bandDispPeak[b] = rms
-			} else {
-				bandDispPeak[b] *= peakDecay
-			}
-			disp := 0.0
-			if rms > silenceFloor && bandDispPeak[b] > silenceFloor {
-				disp = math.Min(rms/bandDispPeak[b], 1)
-			}
-			sa := bandRelease
-			if disp > bandLevel[b] {
-				sa = bandAttack
-			}
-			bandLevel[b] += sa * (disp - bandLevel[b])
-		}
-
-		c.mu.Lock()
-		c.bass = out
-		c.bands = bandLevel
-		c.mu.Unlock()
-	}
-}
-
-// hann returns an n-point Hann window.
-func hann(n int) []float64 {
-	w := make([]float64, n)
-	for i := range w {
-		w[i] = 0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/float64(n-1))
-	}
-	return w
-}
-
-func (c *Capturer) Bass() float64 {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.bass
-}
-
-func (c *Capturer) Bands() [3]float64 {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.bands
-}
-
-// Close stops the capture process.
-func (c *Capturer) Close() error {
-	if c.cmd.Process != nil {
-		c.cmd.Process.Signal(syscall.SIGTERM)
-		c.cmd.Wait()
-	}
-	return nil
 }
