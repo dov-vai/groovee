@@ -66,6 +66,7 @@ ANDROID_NDK_HOME ?= $(HOME)/Android/Sdk/ndk/29.0.13599879
 android-aar:
 	mkdir -p mobile/android/app/libs
 	cd mobile && ANDROID_NDK_HOME=$(ANDROID_NDK_HOME) gomobile bind -target=android/arm64 -androidapi 26 \
+		-trimpath -ldflags "$(RELEASE_LDFLAGS)" \
 		-javapkg io.github.dovvai.groovee -o android/app/libs/groovee.aar ./bridge
 
 android-web:
