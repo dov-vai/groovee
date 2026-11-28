@@ -30,6 +30,8 @@ var genericPrefix = []byte{0x02}
 
 // scenePrefixes holds the models whose data starts differently. The first rule
 // whose remove matches wins; none matching falls back to the generic prefix.
+// The H6022's rules are confirmed on a real lamp (2026-11-28): a 41 scene, a
+// 00 scene and a code-only one all played as in the Govee app.
 var scenePrefixes = map[string][]prefixRule{
 	"H6022": {
 		{remove: []byte{0x41}, add: []byte{0x58, 0x5a}},
