@@ -276,6 +276,12 @@ func (d *Daemon) Run(ctx context.Context) error {
 		case req := <-d.powers:
 			s := d.session()
 			for _, dev := range d.targets(req.ip) {
+				// All on is for the devices switched off; one already on is
+				// left streaming. Switching one device on still restarts it,
+				// which is how to revive lights switched off outside groovee.
+				if req.ip == "" && req.on && !dev.userOff {
+					continue
+				}
 				dev.power(req.on, s)
 			}
 			d.publishStatus()

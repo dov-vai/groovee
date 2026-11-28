@@ -224,6 +224,28 @@ func TestPowerIsPerDevice(t *testing.T) {
 	})
 }
 
+// All on switches on the devices that are off and leaves the rest alone: a
+// device already streaming isn't restarted, nor sent a power command.
+func TestAllOnLeavesRunningDevicesAlone(t *testing.T) {
+	r := newRig(t, setup(lightBar(ipA, "video"), lightBar(ipB, "audio")))
+	defer r.stop()
+	waitFor(t, "both running", func() bool {
+		return r.of(ipA).running.Load() == 1 && r.of(ipB).running.Load() == 1
+	})
+	r.d.SetPower(ipB, false)
+	waitFor(t, "device B parked", func() bool { return r.of(ipB).running.Load() == 0 })
+	r.drain()
+
+	r.d.SetAllPower(true)
+	r.expect(t, ipB+" power on")
+	r.expect(t, ipB+" pieces 11") // a light bar's pieces follow its power-on
+	waitFor(t, "device B running again", func() bool { return r.of(ipB).running.Load() == 1 })
+	r.quiet(t)
+	if n := r.of(ipA).starts.Load(); n != 1 {
+		t.Errorf("device A, already on, started %d times, want 1", n)
+	}
+}
+
 // TestClearedTokenRestartsVideoDevicesOnly: picking a different monitor is a
 // fresh screen cast for every device that mirrors it, and nothing for the rest.
 func TestClearedTokenRestartsVideoDevicesOnly(t *testing.T) {
