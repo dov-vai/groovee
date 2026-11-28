@@ -90,13 +90,11 @@ func (a *App) beforeClose(ctx context.Context) (prevent bool) {
 	return true
 }
 
-// GetConfig returns the current config, or defaults if none is saved yet.
-func (a *App) GetConfig() config.Config {
-	cfg, err := config.Load()
-	if err != nil {
-		return config.Default()
-	}
-	return cfg
+// GetConfig returns the current config, or defaults if none is saved yet. A
+// file that can't be read or doesn't hold a valid config is an error rather
+// than an empty setup, which the window would save over the person's file.
+func (a *App) GetConfig() (config.Config, error) {
+	return config.Load()
 }
 
 // SaveConfig writes the config atomically; the daemon applies it.
@@ -164,12 +162,6 @@ func (a *App) ClearRestoreToken() error {
 	}
 	cfg.Capture.RestoreToken = ""
 	return config.Save(cfg)
-}
-
-// Defaults returns the recommended default config, so the UI can reset tuning to
-// known-good values from the same source of truth the daemon uses.
-func (a *App) Defaults() config.Config {
-	return config.Default()
 }
 
 // DefaultDevice returns the recommended setup for a device just added, so the

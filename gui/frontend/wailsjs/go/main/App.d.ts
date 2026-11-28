@@ -16,8 +16,6 @@ export function ClearRestoreToken():Promise<void>;
 
 export function DefaultDevice(arg1:string,arg2:string):Promise<config.DeviceConfig>;
 
-export function Defaults():Promise<config.Config>;
-
 export function DeviceBrightness(arg1:string):Promise<number>;
 
 export function DeviceImage(arg1:string):Promise<string>;

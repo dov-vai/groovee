@@ -22,10 +22,6 @@ export function DefaultDevice(arg1, arg2) {
   return window['go']['main']['App']['DefaultDevice'](arg1, arg2);
 }
 
-export function Defaults() {
-  return window['go']['main']['App']['Defaults']();
-}
-
 export function DeviceBrightness(arg1) {
   return window['go']['main']['App']['DeviceBrightness'](arg1);
 }
