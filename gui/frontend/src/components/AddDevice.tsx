@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowsClockwiseIcon, PlusIcon } from "@phosphor-icons/react";
 import { Button, Popover, Spinner } from "@heroui/react";
 import { DeviceList, type Discovery } from "./DeviceList";
@@ -12,17 +12,23 @@ import { CollapsibleSection, SectionHeading } from "./ui";
 // Opening it looks again: what the network had when the window opened is out
 // of date by then (a device just removed from the setup, one switched on since).
 // The last results stay listed while the scan runs.
+//
+// The button that opens it is + Add unless the caller brings its own (the
+// phone's dashed + chip).
 
 export function AddDevice({
   addedIps,
   discovery,
   onAdd,
   onRescan,
+  trigger,
 }: {
   addedIps: string[];
   discovery: Discovery;
   onAdd: (ip: string, model: string) => void;
   onRescan: () => void;
+  /** What opens it, in place of the + Add button: a pressable element. */
+  trigger?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const openChanged = (next: boolean) => {
@@ -32,9 +38,11 @@ export function AddDevice({
   return (
     <Popover isOpen={open} onOpenChange={openChanged}>
       <Popover.Trigger>
-        <Button size="sm" variant="outline">
-          <PlusIcon /> Add
-        </Button>
+        {trigger ?? (
+          <Button size="sm" variant="outline">
+            <PlusIcon /> Add
+          </Button>
+        )}
       </Popover.Trigger>
       <Popover.Content placement="bottom end">
         <Popover.Arrow />
