@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import { Button, Separator, Spinner, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { useId, type ReactNode } from "react";
+import { Button, Separator, Spinner, Switch, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import type { PieceInfo, Placement, Side } from "../config";
 import { useBlink } from "../hooks/useBlink";
-import { InfoTip, SwitchRow } from "./ui";
+import { InfoTip, cx } from "./ui";
 
 // What opens when you click a piece in the setup card: where it sits, which way
 // it's turned, and a way to find it on the real device. Below a divider come
@@ -47,21 +47,17 @@ export function PieceMenu({
       </div>
 
       {piece.canSwitch && (
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <SwitchRow
-              checked={!placement.off}
-              disabled={!placement.off && isLastOn}
-              label="On"
-              onChange={(on) => onChange({ off: !on })}
-            />
-          </div>
-          <InfoTip>
-            {!placement.off && isLastOn
+        <MenuSwitch
+          checked={!placement.off}
+          disabled={!placement.off && isLastOn}
+          info={
+            !placement.off && isLastOn
               ? "Use the power switch to turn everything off."
-              : "Switches just this light off. It stays dark whatever plays, syncing included."}
-          </InfoTip>
-        </div>
+              : "Switches just this light off. It stays dark whatever plays, syncing included."
+          }
+          label="On"
+          onChange={(on) => onChange({ off: !on })}
+        />
       )}
 
       <Choice
@@ -82,22 +78,16 @@ export function PieceMenu({
             value={placement.lying ? "lying" : "standing"}
             onChange={(o) => onChange({ lying: o === "lying" })}
           />
-          {/* The ⓘ sits beside the switch, not in its label, where a click on
-              it would flip the switch. */}
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <SwitchRow
-                checked={placement.reversed}
-                label={placement.lying ? "Reversed" : "Upside down"}
-                onChange={(reversed) => onChange({ reversed })}
-              />
-            </div>
-            <InfoTip>
-              {placement.lying
+          <MenuSwitch
+            checked={placement.reversed}
+            info={
+              placement.lying
                 ? "Turn on if the left of the screen shows on the right of this bar."
-                : "Turn on if the top of the screen shows at the bottom of this bar."}
-            </InfoTip>
-          </div>
+                : "Turn on if the top of the screen shows at the bottom of this bar."
+            }
+            label={placement.lying ? "Reversed" : "Upside down"}
+            onChange={(reversed) => onChange({ reversed })}
+          />
         </>
       )}
 
@@ -121,6 +111,54 @@ export function PieceMenu({
           {children}
         </>
       )}
+    </div>
+  );
+}
+
+/** A switch row of the menu: its label with the ⓘ right after it, and the
+ *  switch at the right edge.
+ *
+ *  The ⓘ is kept out of the switch's own label, where a click on it would flip
+ *  the switch: the switch is just its control, named by the text beside it,
+ *  and a click on that text flips it the way a label's would. */
+function MenuSwitch({
+  label,
+  info,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  info: ReactNode;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const labelId = useId();
+  return (
+    <div className="flex items-center gap-2 py-1.5 text-sm">
+      <span
+        className={cx(
+          "font-medium text-muted select-none",
+          disabled ? "opacity-(--disabled-opacity)" : "cursor-pointer",
+        )}
+        id={labelId}
+        onClick={() => !disabled && onChange(!checked)}
+      >
+        {label}
+      </span>
+      <InfoTip>{info}</InfoTip>
+      <Switch
+        aria-labelledby={labelId}
+        className="ml-auto"
+        isDisabled={disabled}
+        isSelected={checked}
+        onChange={onChange}
+      >
+        <Switch.Control>
+          <Switch.Thumb />
+        </Switch.Control>
+      </Switch>
     </div>
   );
 }
