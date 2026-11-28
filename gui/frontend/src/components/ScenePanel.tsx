@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Spinner, Tabs } from "@heroui/react";
 import { loadScenes, sceneIcon, type Scene, type SceneCategory } from "../api";
 import type { SceneConfig } from "../config";
@@ -7,6 +7,18 @@ import { cx, PlayingDot } from "./ui";
 // The device's built-in scenes, grouped as in the Govee app. Picking one plays
 // it straight away: the device runs it by itself, so there's nothing to tune,
 // and the pick is saved at once rather than after the usual pause.
+//
+// There are more categories than fit across a phone, so their row scrolls by
+// itself, keeping the one shown in view; on a touch screen a sideways swipe
+// over the scenes turns to the next or previous category.
+
+/** How far a swipe goes sideways before it turns the category, in px. */
+const SWIPE_MIN = 50;
+/** How much more sideways than up or down a swipe must be, so scrolling the
+ *  page is never taken for one. */
+const SWIPE_RATIO = 1.5;
+/** How long after a swipe a click is the swipe's own, in ms. */
+const SWIPE_CLICK_MS = 400;
 
 export function ScenePanel({
   model,
@@ -26,6 +38,22 @@ export function ScenePanel({
   const [picking, setPicking] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0); // bumped by "Try again"
   const [tab, setTab] = useState<string | null>(null); // the category shown
+  const list = useRef<HTMLDivElement>(null);
+  // Turns step categories on, stopping at either end; set once they've loaded.
+  const turn = useRef<(step: number) => void>(() => {});
+  const swipe = useSwipe((step) => turn.current(step));
+
+  // The category shown is scrolled into its row's view, the row alone: the
+  // page stays where it is.
+  useEffect(() => {
+    const row = list.current;
+    const sel = row?.querySelector<HTMLElement>('[data-selected="true"]');
+    if (!row || !sel) return;
+    const r = row.getBoundingClientRect();
+    const t = sel.getBoundingClientRect();
+    if (t.left < r.left) row.scrollBy({ left: t.left - r.left, behavior: "smooth" });
+    else if (t.right > r.right) row.scrollBy({ left: t.right - r.right, behavior: "smooth" });
+  }, [tab, categories]);
 
   useEffect(() => {
     let live = true;
@@ -76,12 +104,16 @@ export function ScenePanel({
   // scroll. It opens on the category of the scene that's playing.
   const shown =
     tab ?? categories.find((c) => c.scenes.some(isActive))?.name ?? categories[0].name;
+  turn.current = (step) => {
+    const next = categories[categories.findIndex((c) => c.name === shown) + step];
+    if (next) setTab(next.name);
+  };
 
   return (
     <Tabs selectedKey={shown} onSelectionChange={(k) => setTab(String(k))}>
       {/* HeroUI sizes the row to its tabs (max-content); held to the panel's
           width instead, it scrolls rather than widening everything around it. */}
-      <Tabs.List aria-label="Scene categories" className="w-full overflow-x-auto">
+      <Tabs.List aria-label="Scene categories" className="w-full overflow-x-auto" ref={list}>
         {categories.map((c) => (
           <Tabs.Tab className="gap-1.5 text-xs whitespace-nowrap" id={c.name} key={c.name}>
             {c.name}
@@ -92,7 +124,12 @@ export function ScenePanel({
       </Tabs.List>
       {categories.map((c) => (
         <Tabs.Panel className="pt-3" id={c.name} key={c.name}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1">
+          {/* pan-y: the browser keeps scrolling the page up and down, and
+              leaves sideways moves to the swipe. */}
+          <div
+            className="grid touch-pan-y grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1"
+            {...swipe}
+          >
             {c.scenes.map((s) => (
               <SceneTile
                 isActive={playing && isActive(s)}
@@ -107,6 +144,39 @@ export function ScenePanel({
       ))}
     </Tabs>
   );
+}
+
+/** Calls onSwipe(1) for a finger swept left (the next category) and -1 for one
+ *  swept right. Touch only, so a mouse drag does nothing new; and the click a
+ *  swipe ends with is swallowed, so it doesn't also play the scene under it. */
+function useSwipe(onSwipe: (step: number) => void) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const swipedAt = useRef(0);
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      start.current = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : null;
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const from = start.current;
+      start.current = null;
+      if (!from) return;
+      const dx = e.clientX - from.x;
+      const dy = e.clientY - from.y;
+      if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < SWIPE_RATIO * Math.abs(dy)) return;
+      swipedAt.current = Date.now();
+      onSwipe(dx < 0 ? 1 : -1);
+    },
+    // The browser took the touch over (scrolling the page): not a swipe.
+    onPointerCancel: () => {
+      start.current = null;
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (Date.now() - swipedAt.current < SWIPE_CLICK_MS) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+  };
 }
 
 function SceneTile({
