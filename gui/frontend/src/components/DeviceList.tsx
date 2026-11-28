@@ -1,10 +1,11 @@
-import { Radio, RadioGroup, Spinner, Tooltip } from "@heroui/react";
+import { PlusIcon } from "@phosphor-icons/react";
+import { Button, Spinner, Tooltip } from "@heroui/react";
 import type { Device } from "../api";
 import { DeviceIcon, useProduct } from "./DeviceIcon";
 
-// The list of what discovery found. It appears in two places — the header
-// popover once a device is chosen, and the connect screen before one is — so it
-// owns no state of its own.
+// The list of what discovery found, each with a + that adds it to the setup, or
+// "Added" once it is there. It appears in two places — the My setup card's Add
+// popover and the connect screen — so it owns no state of its own.
 
 export interface Discovery {
   devices: Device[];
@@ -16,12 +17,13 @@ export function DeviceList({
   devices,
   error,
   scanning,
-  selectedIp,
-  onSelect,
+  addedIps,
+  onAdd,
   className,
 }: Discovery & {
-  selectedIp: string;
-  onSelect: (ip: string) => void;
+  /** Addresses already in the setup. */
+  addedIps: string[];
+  onAdd: (ip: string, model: string) => void;
   className?: string;
 }) {
   if (scanning && devices.length === 0) {
@@ -48,54 +50,63 @@ export function DeviceList({
   for (const d of devices) perModel.set(d.Model, (perModel.get(d.Model) ?? 0) + 1);
 
   return (
-    <RadioGroup
-      aria-label="Discovered devices"
-      className={className}
-      value={selectedIp}
-      onChange={onSelect}
-    >
+    <ul aria-label="Discovered devices" className={className}>
       {devices.map((d) => (
         <DeviceRow
+          added={addedIps.includes(d.IP)}
           device={d}
           key={d.MAC || d.IP}
           showAddress={(perModel.get(d.Model) ?? 0) > 1}
+          onAdd={() => onAdd(d.IP, d.Model)}
         />
       ))}
-    </RadioGroup>
+    </ul>
   );
 }
 
 // A row is the picture, the product name and the model code. The address and
 // MAC are plumbing, so they wait in a tooltip, unless another row shares this
 // model and the address is what tells them apart.
-function DeviceRow({ device: d, showAddress }: { device: Device; showAddress: boolean }) {
+function DeviceRow({
+  device: d,
+  added,
+  showAddress,
+  onAdd,
+}: {
+  device: Device;
+  added: boolean;
+  showAddress: boolean;
+  onAdd: () => void;
+}) {
   const product = useProduct(d.Model);
   const title = product?.name || d.Model || "Govee device";
   const detail = [product ? d.Model : "", showAddress ? d.IP : ""].filter(Boolean).join(", ");
 
   return (
-    <Tooltip closeDelay={0} delay={600}>
-      {/* Hover-only: the radio inside is what takes focus, so the trigger
-          mustn't add a second tab stop or wrap it in a button role. */}
-      <Tooltip.Trigger role="presentation" tabIndex={-1}>
-        <Radio value={d.IP}>
-          <Radio.Content className="flex w-full items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5 transition-colors hover:border-accent/60 data-[selected=true]:border-accent">
-            <Radio.Control>
-              <Radio.Indicator />
-            </Radio.Control>
-            <DeviceIcon className="text-muted" model={d.Model} product={product} />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium">{title}</span>
-              {detail && <span className="tabular block truncate text-xs text-muted">{detail}</span>}
-            </span>
-          </Radio.Content>
-        </Radio>
-      </Tooltip.Trigger>
-      <Tooltip.Content showArrow>
-        <Tooltip.Arrow />
-        <span className="tabular block text-xs">{d.IP}</span>
-        <span className="tabular block text-xs text-muted">{d.MAC}</span>
-      </Tooltip.Content>
-    </Tooltip>
+    <li className="flex items-center gap-3 rounded-lg border border-border bg-background px-3 py-2.5">
+      <Tooltip closeDelay={0} delay={600}>
+        {/* Hover-only: nothing in the trigger takes focus, so it mustn't add a
+            tab stop. */}
+        <Tooltip.Trigger className="flex min-w-0 flex-1 items-center gap-3" role="presentation" tabIndex={-1}>
+          <DeviceIcon className="text-muted" model={d.Model} product={product} />
+          <span className="min-w-0 text-left">
+            <span className="block truncate text-sm font-medium">{title}</span>
+            {detail && <span className="tabular block truncate text-xs text-muted">{detail}</span>}
+          </span>
+        </Tooltip.Trigger>
+        <Tooltip.Content showArrow>
+          <Tooltip.Arrow />
+          <span className="tabular block text-xs">{d.IP}</span>
+          <span className="tabular block text-xs text-muted">{d.MAC}</span>
+        </Tooltip.Content>
+      </Tooltip>
+      {added ? (
+        <span className="shrink-0 text-xs text-muted">Added</span>
+      ) : (
+        <Button isIconOnly aria-label={`Add ${title}`} size="sm" variant="outline" onPress={onAdd}>
+          <PlusIcon />
+        </Button>
+      )}
+    </li>
   );
 }

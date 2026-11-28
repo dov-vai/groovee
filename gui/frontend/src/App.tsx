@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PowerIcon, SunIcon } from "@phosphor-icons/react";
 import { Alert, Button, Card, Spinner } from "@heroui/react";
 import {
+  blinkDevice,
   defaultDevice,
   loadConfig,
   onClosing,
@@ -12,11 +13,11 @@ import {
 import type { AppConfig, DeviceAddress, DeviceSettings, LayoutConfig, Mode } from "./config";
 import { useAutoSave } from "./hooks/useAutoSave";
 import { useBrightness } from "./hooks/useBrightness";
-import { usePower } from "./hooks/usePower";
+import { usePower, usePowers } from "./hooks/usePower";
 import { useDiscovery } from "./hooks/useDiscovery";
 import { useZoom } from "./hooks/useZoom";
 import { ConnectScreen } from "./components/ConnectScreen";
-import { DevicePicker } from "./components/DevicePicker";
+import { MySetup } from "./components/MySetup";
 import { SetupCard } from "./components/SetupCard";
 import { SaveStatus } from "./components/SaveStatus";
 import { SettingsModal } from "./components/SettingsModal";
@@ -33,8 +34,8 @@ import { TopBar } from "./components/TopBar";
 // command the bars remember themselves, so it applies as you drag — the same
 // way the tray's scroll-to-dim does. See hooks/useBrightness.
 //
-// Discovery lives here rather than in the picker because two screens show the
-// same results — the connect screen and the header popover — and the window
+// Discovery lives here rather than in the lists because two screens show the
+// same results — the connect screen and My setup's Add popover — and the window
 // should only scan once when it opens.
 
 /** The branches of a device's settings a panel can patch. */
@@ -155,29 +156,33 @@ export default function App() {
     );
     setChosenIp(ip);
   }, []);
-  const pickDevice = useCallback(
-    (ip: string, model: string) => {
-      if (cfgRef.current?.devices.some((d) => d.ip === ip)) setChosenIp(ip);
-      else void addDevice(ip, model);
-    },
-    [addDevice],
-  );
-
-  // Typing an address changes where the selected device is; with none set up
-  // yet it adds the first.
+  // Typing an address changes where a device is; a device already at that
+  // address is selected instead of duplicated.
   const changeAddress = useCallback(
-    (d: DeviceAddress) => {
-      if (!selected) return void addDevice(d.ip, d.model);
-      // Another device already there: select it rather than make a duplicate.
-      if (d.ip !== selected.ip && cfgRef.current?.devices.some((x) => x.ip === d.ip)) {
+    (from: string, d: DeviceAddress) => {
+      if (d.ip !== from && cfgRef.current?.devices.some((x) => x.ip === d.ip)) {
         setChosenIp(d.ip);
         return;
       }
-      editSelected((cur) => moveTo(cur, d.ip, d.model));
+      setCfg((c) => c && editDevice(c, from, (cur) => moveTo(cur, d.ip, d.model)));
       setChosenIp(d.ip);
     },
-    [selected, editSelected, addDevice],
+    [],
   );
+
+  const renameDevice = useCallback(
+    (ip: string, name: string) =>
+      setCfg((c) => c && editDevice(c, ip, (d) => ({ ...d, name: name || undefined }))),
+    [],
+  );
+
+  // The daemon stops what the removed device was doing (its onExit) when it
+  // sees the config change. The selection moves on only if it was the one removed.
+  const removeDevice = useCallback((ip: string) => {
+    const rest = cfgRef.current?.devices.filter((d) => d.ip !== ip) ?? [];
+    setCfg((c) => c && { ...c, devices: c.devices.filter((d) => d.ip !== ip) });
+    setChosenIp((cur) => (cur === ip ? (rest[0]?.ip ?? "") : cur));
+  }, []);
 
   const rescan = useCallback(async () => {
     const found = await scan();
@@ -216,14 +221,6 @@ export default function App() {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [targetIp, scanning, syncLights]);
-
-  const selectDevice = useCallback(
-    (ip: string) => {
-      const d = devices.find((x) => x.IP === ip);
-      if (d) pickDevice(d.IP, d.Model);
-    },
-    [devices, pickDevice],
-  );
 
   const save = useCallback(async (next: AppConfig) => {
     if (next.devices.some((d) => d.mode === "scene" && !d.scene)) {
@@ -264,13 +261,11 @@ export default function App() {
   );
 
   const discovery = { devices, error: scanError, scanning };
-  const deviceProps = cfg && {
-    device: selected ?? { ip: "", model: "" },
-    discovery,
-    onSelect: selectDevice,
-    onManualChange: changeAddress,
-    onRescan: () => void rescan(),
-  };
+  const onRescan = () => void rescan();
+  const powers = usePowers(
+    cfg?.devices.map((d) => d.ip) ?? [],
+    !scanning,
+  );
   // Everything below only means something once there's a light to send it to.
   const connected = !!selected?.ip;
 
@@ -291,7 +286,6 @@ export default function App() {
       {connected && <SaveStatus status={autoSave.status} onSaveNow={saveNow} />}
 
       <TopBar
-        device={connected && deviceProps && <DevicePicker {...deviceProps} />}
         actions={
           cfg && (
             <>
@@ -316,9 +310,23 @@ export default function App() {
           </div>
         )
       ) : !selected?.ip ? (
-        deviceProps && <ConnectScreen {...deviceProps} />
+        <ConnectScreen discovery={discovery} onAdd={addDevice} onRescan={onRescan} />
       ) : (
         <>
+          <MySetup
+            devices={cfg.devices}
+            discovery={discovery}
+            powers={powers}
+            selectedIp={selected.ip}
+            onAdd={addDevice}
+            onBlink={(ip, model, layout) => void blinkDevice(ip, model, layout).catch(() => {})}
+            onChangeAddress={changeAddress}
+            onRemove={removeDevice}
+            onRename={renameDevice}
+            onRescan={onRescan}
+            onSelect={setChosenIp}
+          />
+
           <SetupCard
             device={selected}
             layout={selected.layout}

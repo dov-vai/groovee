@@ -76,6 +76,9 @@ export const pieces = async (model: string, layout?: LayoutConfig): Promise<Piec
 export const blinkPiece = (ip: string, model: string, layout: LayoutConfig | undefined, piece: number) =>
   App.BlinkPiece(ip, model, layoutArg(layout), piece);
 
+export const blinkDevice = (ip: string, model: string, layout: LayoutConfig | undefined) =>
+  App.BlinkDevice(ip, model, layoutArg(layout));
+
 export type { Placement };
 
 export type SceneCategory = sceneModels.Category;
@@ -109,9 +112,20 @@ export function sceneIcon(url: string): Promise<string> {
 }
 
 export const audioSources = App.AudioSources;
-export const getBrightness = App.DeviceBrightness;
+
+// Reading a device's state binds :4002, so two reads at once fail one another
+// (as does a read during a scan). Every read goes through this one line, a
+// failure not holding up the ones behind it.
+let readLine: Promise<unknown> = Promise.resolve();
+const queued = <T>(read: () => Promise<T>): Promise<T> => {
+  const result = readLine.then(read);
+  readLine = result.catch(() => {});
+  return result;
+};
+
+export const getBrightness = (ip: string) => queued(() => App.DeviceBrightness(ip));
 export const setBrightness = App.SetBrightness;
-export const getPower = App.DeviceOn;
+export const getPower = (ip: string) => queued(() => App.DeviceOn(ip));
 
 /** The Govee app's default color list. */
 const RAINBOW = ["#ff0000", "#ff7f00", "#ffff00", "#00ff00", "#0000ff", "#00ffff", "#8b00ff"];

@@ -2,11 +2,10 @@ import type { ReactNode } from "react";
 // The same file the Go binaries embed; see server.fs.allow in vite.config.ts.
 import iconUrl from "../../../../assets/icon.png";
 
-// Title on the left; what the window is pointed at and what you can do to it on
-// the right. Settings lives here rather than in a footer bar so the window ends
+// Title on the left; what you can do to the window on the right. Settings lives here rather than in a footer bar so the window ends
 // where the settings end — nothing follows you down the page.
 
-export function TopBar({ device, actions }: { device?: ReactNode; actions?: ReactNode }) {
+export function TopBar({ actions }: { actions?: ReactNode }) {
   return (
     <header className="mb-4 flex items-center justify-between gap-4">
       <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
@@ -15,7 +14,6 @@ export function TopBar({ device, actions }: { device?: ReactNode; actions?: Reac
         groovee
       </h1>
       <div className="flex shrink-0 items-center gap-1.5">
-        {device}
         {actions}
       </div>
     </header>

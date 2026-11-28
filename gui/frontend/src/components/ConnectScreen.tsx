@@ -1,41 +1,31 @@
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Button, Card, Spinner } from "@heroui/react";
-import type { DeviceAddress } from "../config";
 import { DeviceList, type Discovery } from "./DeviceList";
 import { ManualAddress } from "./ManualAddress";
 import { CollapsibleSection } from "./ui";
 
 // Nothing in this window means anything without a device to send it to, so
-// until one is chosen this is the whole window. Picking a light is the only
+// until one is added this is the whole window. Adding a light is the only
 // thing on offer; the settings appear once there's something to apply them to.
 
 export function ConnectScreen({
-  device,
   discovery,
-  onSelect,
-  onManualChange,
+  onAdd,
   onRescan,
 }: {
-  device: DeviceAddress;
   discovery: Discovery;
-  onSelect: (ip: string) => void;
-  onManualChange: (device: DeviceAddress) => void;
+  onAdd: (ip: string, model: string) => void;
   onRescan: () => void;
 }) {
   return (
     <Card className="p-5">
-      <h2 className="text-base font-semibold">Choose your lights</h2>
+      <h2 className="text-base font-semibold">Add your lights</h2>
       <p className="mt-1 mb-4 text-sm leading-relaxed text-muted">
-        Pick the Govee device this window controls. It needs LAN Control switched on in the Govee
+        Add the Govee devices this window controls. They need LAN Control switched on in the Govee
         app, and to be on the same network as this machine.
       </p>
 
-      <DeviceList
-        {...discovery}
-        className="gap-2"
-        selectedIp={device.ip}
-        onSelect={onSelect}
-      />
+      <DeviceList {...discovery} addedIps={[]} className="flex flex-col gap-2" onAdd={onAdd} />
 
       <div className="mt-4">
         <Button isPending={discovery.scanning} variant="outline" onPress={onRescan}>
@@ -45,7 +35,10 @@ export function ConnectScreen({
       </div>
 
       <CollapsibleSection title="Enter an address instead">
-        <ManualAddress device={device} onApply={onManualChange} />
+        <ManualAddress
+          device={{ ip: "", model: "" }}
+          onApply={(d) => onAdd(d.ip, d.model)}
+        />
       </CollapsibleSection>
     </Card>
   );
