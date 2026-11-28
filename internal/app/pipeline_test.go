@@ -79,24 +79,42 @@ func TestApplyRetunesTheRunningStream(t *testing.T) {
 }
 
 // fakeScreen is a capture that shows nothing and notes when it is closed.
-type fakeScreen struct{ closed chan struct{} }
+// Closing it, like killing the pipeline, ends it; a test that sets died ends it
+// on its own by closing that.
+type fakeScreen struct{ closed, died chan struct{} }
 
 func (fakeScreen) Latest() *screen.Frame { return nil }
 func (f fakeScreen) Close() error        { close(f.closed); return nil }
 
-// fakeRecording is a recording that never hears anything and notes when it is
-// closed.
-type fakeRecording struct{ closed chan struct{} }
+func (f fakeScreen) Done() <-chan struct{} {
+	if f.died != nil {
+		return f.died
+	}
+	return f.closed
+}
 
-func (fakeRecording) Subscribe() (<-chan []float64, func()) { return make(chan []float64), func() {} }
-func (f fakeRecording) Close() error                        { close(f.closed); return nil }
+// fakeRecording is a recording that never hears anything and notes when it is
+// closed. A test that sets chunks feeds it, and closing chunks ends it.
+type fakeRecording struct {
+	closed chan struct{}
+	chunks chan []float64
+}
+
+func (f fakeRecording) Subscribe() (<-chan []float64, func()) {
+	if f.chunks != nil {
+		return f.chunks, func() {}
+	}
+	return make(chan []float64), func() {}
+}
+func (fakeRecording) Done() <-chan struct{} { return nil } // the hub's check; never ends here
+func (f fakeRecording) Close() error        { close(f.closed); return nil }
 
 // The pipeline only borrows the screen: once it stops, the capture's last
 // lease is gone and the capture closes.
 func TestRunVideoReleasesItsScreenLease(t *testing.T) {
 	closed := make(chan struct{})
 	hub := capture.NewHubWith(func(string, int) (capture.ScreenCapture, string, error) {
-		return fakeScreen{closed}, "", nil
+		return fakeScreen{closed: closed}, "", nil
 	}, nil, nil)
 	cfg := config.DefaultDevice("192.0.2.1", "H6046")
 	cfg.Mode = "video"
@@ -138,7 +156,7 @@ func TestRunAudioReleasesItsAudioLease(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			closed := make(chan struct{})
 			hub := capture.NewHubWith(nil, func(string) (capture.Recording, error) {
-				return fakeRecording{closed}, nil
+				return fakeRecording{closed: closed}, nil
 			}, nil)
 			cfg := audioConfig()
 			cfg.Audio.Effect = tt.effect
@@ -166,5 +184,62 @@ func TestRunAudioReleasesItsAudioLease(t *testing.T) {
 				t.Fatal("the recording stayed open after the pipeline stopped")
 			}
 		})
+	}
+}
+
+// A recording that dies under a running pipeline fails it, so the daemon's
+// supervisor retries onto a fresh one instead of streaming silence for good.
+func TestRunAudioFailsWhenTheRecordingEnds(t *testing.T) {
+	chunks := make(chan []float64)
+	hub := capture.NewHubWith(nil, func(string) (capture.Recording, error) {
+		return fakeRecording{closed: make(chan struct{}), chunks: chunks}, nil
+	}, nil)
+	cfg := audioConfig()
+	p := New(cfg, hub)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- p.runAudio(ctx, cfg, nowhere{}) }()
+
+	time.Sleep(100 * time.Millisecond) // let it take its lease and stream
+	close(chunks)
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("runAudio = nil after the recording ended, want an error")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("runAudio kept streaming after the recording ended")
+	}
+}
+
+// Likewise a screen capture that dies on its own fails the video pipeline.
+func TestRunVideoFailsWhenTheCaptureEnds(t *testing.T) {
+	opened := make(chan fakeScreen, 1)
+	hub := capture.NewHubWith(func(string, int) (capture.ScreenCapture, string, error) {
+		s := fakeScreen{closed: make(chan struct{}), died: make(chan struct{})}
+		opened <- s
+		return s, "", nil
+	}, nil, nil)
+	cfg := config.DefaultDevice("192.0.2.1", "H6046")
+	cfg.Mode = "video"
+	p := New(cfg, hub)
+	_, pieces := Arrange(cfg)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- p.runVideo(ctx, cfg, nowhere{}, pieces) }()
+
+	time.Sleep(100 * time.Millisecond) // let it take its lease and stream
+	close((<-opened).died)             // the pipeline died
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("runVideo = nil after the capture ended, want an error")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("runVideo kept streaming after the capture ended")
 	}
 }

@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"reflect"
@@ -151,8 +152,15 @@ func (p *Pipeline) runVideo(ctx context.Context, cfg config.DeviceConfig, c gove
 		st.Layout = layout
 		src.Configure(edgeSettings(next.Video, pieces))
 	}
-	return p.stream(ctx, c, src, ledsync.Options{FPS: v.FPS, DeltaThreshold: 4}, tune)
+	return p.streamWhile(ctx, lease.Done(), errScreenEnded, c, src, ledsync.Options{FPS: v.FPS, DeltaThreshold: 4}, tune)
 }
+
+// The shared capture died under a running pipeline. Returned as a failure so
+// the daemon retries, which takes a fresh lease and with it a fresh capture.
+var (
+	errScreenEnded    = errors.New("the screen capture ended")
+	errRecordingEnded = errors.New("the audio recording ended")
+)
 
 func edgeSettings(v config.Video, pieces []screen.PlacedPiece) screen.EdgeSettings {
 	return screen.EdgeSettings{
@@ -216,7 +224,7 @@ func (p *Pipeline) runAudio(ctx context.Context, cfg config.DeviceConfig, c gove
 		}
 		cur = n
 	}
-	return p.stream(ctx, c, src, ledsync.Options{FPS: a.FPS, DeltaThreshold: 2}, tune)
+	return p.streamWhile(ctx, meter.Done(), errRecordingEnded, c, src, ledsync.Options{FPS: a.FPS, DeltaThreshold: 2}, tune)
 }
 
 // newEffect builds the named audio effect, drawing from meter in theme's colors.
@@ -300,6 +308,25 @@ func (p *Pipeline) stream(ctx context.Context, c govee.SyncTarget, src ledsync.S
 		return err
 	}
 	return nil
+}
+
+// streamWhile is stream for as long as the capture it reads lasts: when ended
+// closes first, the stream stops and it returns lost.
+func (p *Pipeline) streamWhile(ctx context.Context, ended <-chan struct{}, lost error, c govee.SyncTarget, src ledsync.Source, opts ledsync.Options, tune func(*ledsync.State, config.DeviceConfig)) error {
+	sctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		select {
+		case <-ended:
+			cancel(lost)
+		case <-sctx.Done():
+		}
+	}()
+	err := p.stream(sctx, c, src, opts, tune)
+	if ctx.Err() == nil && errors.Is(context.Cause(sctx), lost) {
+		return lost
+	}
+	return err
 }
 
 // buildTheme resolves a theme config to a palette. A custom gradient wins over a

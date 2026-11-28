@@ -15,15 +15,20 @@ import (
 // ErrClosed is returned for a lease asked of a hub that has been closed.
 var ErrClosed = errors.New("capture hub closed")
 
-// ScreenCapture is an open screen cast.
+// ScreenCapture is an open screen cast. Done closes once it has stopped
+// capturing, whether closed or dead on its own (the pipeline exited).
 type ScreenCapture interface {
 	screen.Frames
+	Done() <-chan struct{}
 	Close() error
 }
 
 // Recording is an open audio recording that any number of readers subscribe to.
+// Done closes once it has stopped recording, whether closed or dead on its own
+// (parec exited).
 type Recording interface {
 	Subscribe() (<-chan []float64, func())
+	Done() <-chan struct{}
 	Close() error
 }
 
@@ -42,6 +47,10 @@ type Hub struct {
 	screenFPS   int
 	screenUsers int
 	screenOpen  *opening // the screen open in flight, if any
+	// screenLost closes when the capture the leases read dies on its own, so
+	// their pipelines fail and come back onto a fresh one. It outlives a reopen
+	// at a higher rate, which the leases ride through. Set whenever screen is.
+	screenLost chan struct{}
 
 	audio      Recording
 	audioUsers int
@@ -90,6 +99,7 @@ func (h *Hub) SetAudioSource(source string) {
 // ScreenLease is one user's hold on the shared screen cast.
 type ScreenLease struct {
 	hub     *Hub
+	lost    <-chan struct{}
 	release sync.Once
 }
 
@@ -103,12 +113,19 @@ func (h *Hub) Screen(fps int) (*ScreenLease, error) {
 			h.mu.Unlock()
 			return nil, ErrClosed
 		}
+		if dead := h.dropEndedScreen(); dead != nil {
+			h.mu.Unlock()
+			dead.Close()
+			h.mu.Lock()
+			continue
+		}
 		// A capture that is fast enough is shared even while a reopen for a
 		// higher rate is in flight, so that reopen failing can't fail this caller.
 		if h.screen != nil && h.screenFPS >= fps {
 			h.screenUsers++
+			lease := &ScreenLease{hub: h, lost: h.screenLost}
 			h.mu.Unlock()
-			return &ScreenLease{hub: h}, nil
+			return lease, nil
 		}
 		if op := h.screenOpen; op != nil {
 			h.mu.Unlock()
@@ -149,16 +166,55 @@ func (h *Hub) Screen(fps int) (*ScreenLease, error) {
 	// the new one; the old one stops only after nobody can reach it.
 	old := h.screen
 	h.screen, h.screenFPS = capture, fps
+	if h.screenLost == nil {
+		h.screenLost = make(chan struct{})
+	}
 	h.screenUsers++
+	lease := &ScreenLease{hub: h, lost: h.screenLost}
 	h.mu.Unlock()
 
+	go h.watchScreen(capture)
 	if old != nil {
 		old.Close()
 	}
 	if issued != "" && h.onToken != nil {
 		h.onToken(issued)
 	}
-	return &ScreenLease{hub: h}, nil
+	return lease, nil
+}
+
+// watchScreen drops c once it ends, if it ended on its own while still the
+// capture the leases read, so they hear of it without asking.
+func (h *Hub) watchScreen(c ScreenCapture) {
+	<-c.Done()
+	h.mu.Lock()
+	var dead ScreenCapture
+	if h.screen == c {
+		dead = h.dropEndedScreen()
+	}
+	h.mu.Unlock()
+	if dead != nil {
+		dead.Close()
+	}
+}
+
+// dropEndedScreen forgets the screen capture if it has ended on its own and
+// tells its leases, so the next lease opens a fresh one. It returns the dead
+// capture for the caller to close once unlocked. h.mu must be held.
+func (h *Hub) dropEndedScreen() ScreenCapture {
+	if h.screen == nil {
+		return nil
+	}
+	select {
+	case <-h.screen.Done():
+	default:
+		return nil
+	}
+	dead := h.screen
+	h.screen, h.screenFPS = nil, 0
+	close(h.screenLost)
+	h.screenLost = nil
+	return dead
 }
 
 // Latest returns the newest frame of the shared capture, or nil before the
@@ -173,6 +229,11 @@ func (l *ScreenLease) Latest() *screen.Frame {
 	return capture.Latest()
 }
 
+// Done closes when the capture this lease reads has died on its own; a reopen
+// at a higher rate doesn't count. The lease reads nothing more, so its user
+// releases it and takes a new one.
+func (l *ScreenLease) Done() <-chan struct{} { return l.lost }
+
 // Release gives the lease back; the last one stops the capture. Releasing a
 // lease again does nothing.
 func (l *ScreenLease) Release() {
@@ -183,7 +244,7 @@ func (l *ScreenLease) Release() {
 		var last ScreenCapture
 		if h.screenUsers == 0 {
 			last = h.screen
-			h.screen, h.screenFPS = nil, 0
+			h.screen, h.screenFPS, h.screenLost = nil, 0, nil
 		}
 		h.mu.Unlock()
 		if last != nil {
@@ -195,6 +256,7 @@ func (l *ScreenLease) Release() {
 // AudioLease is one user's subscription to the shared recording.
 type AudioLease struct {
 	hub     *Hub
+	rec     Recording // the recording subscribed to
 	chunks  <-chan []float64
 	cancel  func()
 	release sync.Once
@@ -218,6 +280,19 @@ func (h *Hub) Audio() (*AudioLease, error) {
 			continue
 		}
 		if h.audio != nil {
+			select {
+			case <-h.audio.Done():
+				// It died on its own (parec exited). Its leases keep their closed
+				// feed and fail; this one, and theirs when they come back, get a
+				// fresh recording.
+				dead := h.audio
+				h.audio, h.audioUsers = nil, 0
+				h.mu.Unlock()
+				dead.Close()
+				h.mu.Lock()
+				continue
+			default:
+			}
 			lease := h.subscribe()
 			h.mu.Unlock()
 			return lease, nil
@@ -252,7 +327,7 @@ func (h *Hub) Audio() (*AudioLease, error) {
 func (h *Hub) subscribe() *AudioLease {
 	chunks, cancel := h.audio.Subscribe()
 	h.audioUsers++
-	return &AudioLease{hub: h, chunks: chunks, cancel: cancel}
+	return &AudioLease{hub: h, rec: h.audio, chunks: chunks, cancel: cancel}
 }
 
 // Chunks is this lease's feed of the recording; it closes on Release or when
@@ -260,17 +335,20 @@ func (h *Hub) subscribe() *AudioLease {
 func (l *AudioLease) Chunks() <-chan []float64 { return l.chunks }
 
 // Release gives the lease back; the last one stops the recording. Releasing a
-// lease again does nothing.
+// lease again does nothing; nor does releasing one on a recording that ended
+// and has since been replaced, which counts only its own leases.
 func (l *AudioLease) Release() {
 	l.release.Do(func() {
 		l.cancel()
 		h := l.hub
 		h.mu.Lock()
-		h.audioUsers--
 		var last Recording
-		if h.audioUsers == 0 {
-			last = h.audio
-			h.audio = nil
+		if h.audio == l.rec {
+			h.audioUsers--
+			if h.audioUsers == 0 {
+				last = h.audio
+				h.audio = nil
+			}
 		}
 		h.mu.Unlock()
 		if last != nil {
@@ -285,7 +363,7 @@ func (h *Hub) Close() {
 	h.mu.Lock()
 	h.closed = true
 	s, a := h.screen, h.audio
-	h.screen, h.screenFPS, h.audio = nil, 0, nil
+	h.screen, h.screenFPS, h.screenLost, h.audio = nil, 0, nil, nil
 	h.mu.Unlock()
 	if s != nil {
 		s.Close()

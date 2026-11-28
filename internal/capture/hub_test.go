@@ -10,20 +10,39 @@ import (
 )
 
 // fakeScreen is a capture that always shows one frame and counts its closes.
+// Like the real one it ends when closed, and end makes it die on its own.
 type fakeScreen struct {
 	frame *screen.Frame
+	done  chan struct{}
 
 	mu     sync.Mutex
 	closes int
+	ended  bool
+}
+
+func newFakeScreen(frame *screen.Frame) *fakeScreen {
+	return &fakeScreen{frame: frame, done: make(chan struct{})}
 }
 
 func (f *fakeScreen) Latest() *screen.Frame { return f.frame }
+func (f *fakeScreen) Done() <-chan struct{} { return f.done }
 
 func (f *fakeScreen) Close() error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.closes++
+	f.mu.Unlock()
+	f.end()
 	return nil
+}
+
+// end stops the capture as if its pipeline had died.
+func (f *fakeScreen) end() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.ended {
+		f.ended = true
+		close(f.done)
+	}
 }
 
 func (f *fakeScreen) closeCount() int {
@@ -56,7 +75,7 @@ func (o *screenOpener) open(token string, fps int) (ScreenCapture, string, error
 	if err != nil {
 		return nil, "", err
 	}
-	s := &fakeScreen{frame: &screen.Frame{W: fps}}
+	s := newFakeScreen(&screen.Frame{W: fps})
 	o.mu.Lock()
 	o.opened = append(o.opened, s)
 	o.mu.Unlock()
@@ -119,6 +138,11 @@ func TestScreenReopensForHigherFPS(t *testing.T) {
 	}
 	if got := slow.Latest(); got != o.opened[1].frame {
 		t.Fatalf("first lease sees frame %+v, want the reopened capture's", got)
+	}
+	select {
+	case <-slow.Done():
+		t.Fatal("the reopen for a higher rate told the first lease its capture ended")
+	default:
 	}
 	if n := o.opened[0].closeCount(); n != 1 {
 		t.Fatalf("old capture closed %d times after the reopen, want 1", n)
@@ -207,14 +231,45 @@ type fakeRecording struct {
 	mu     sync.Mutex
 	subs   []chan []float64
 	closes int
+	ended  bool
+	done   chan struct{}
 }
+
+func newFakeRecording() *fakeRecording { return &fakeRecording{done: make(chan struct{})} }
 
 func (r *fakeRecording) Subscribe() (<-chan []float64, func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ch := make(chan []float64, 1)
-	r.subs = append(r.subs, ch)
+	if r.ended {
+		close(ch)
+	} else {
+		r.subs = append(r.subs, ch)
+	}
 	return ch, func() {}
+}
+
+func (r *fakeRecording) Done() <-chan struct{} { return r.done }
+
+// end stops the recording as if parec had exited: every feed closes.
+func (r *fakeRecording) end() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ended {
+		return
+	}
+	r.ended = true
+	for _, ch := range r.subs {
+		close(ch)
+	}
+	r.subs = nil
+	close(r.done)
+}
+
+func (r *fakeRecording) closeCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.closes
 }
 
 func (r *fakeRecording) send(chunk []float64) {
@@ -234,7 +289,7 @@ func (r *fakeRecording) Close() error {
 
 func TestAudioSharedAndClosedOnLastRelease(t *testing.T) {
 	var opens []string
-	rec := &fakeRecording{}
+	rec := newFakeRecording()
 	openAudio := func(source string) (Recording, error) {
 		opens = append(opens, source)
 		return rec, nil
@@ -331,5 +386,102 @@ func TestScreenLowerFPSSharesDuringFailedReopen(t *testing.T) {
 	defer r.lease.Release()
 	if got := r.lease.Latest(); got != o.opened[0].frame {
 		t.Fatalf("shared lease sees frame %+v, want the 15fps capture's", got)
+	}
+}
+
+// A recording that dies on its own is dropped: the next lease opens a fresh
+// one, the old leases keep their closed feed, and releasing them leaves the new
+// recording alone.
+func TestAudioReopensAfterTheRecordingEnds(t *testing.T) {
+	var recs []*fakeRecording
+	openAudio := func(string) (Recording, error) {
+		r := newFakeRecording()
+		recs = append(recs, r)
+		return r, nil
+	}
+	h := NewHubWith((&screenOpener{}).open, openAudio, nil)
+
+	old, err := h.Audio()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs[0].end()
+	if _, ok := <-old.Chunks(); ok {
+		t.Fatal("the lease's feed stayed open after the recording ended")
+	}
+
+	fresh, err := h.Audio()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 2 {
+		t.Fatalf("openAudio called %d times, want 2: the ended recording was reused", len(recs))
+	}
+	if n := recs[0].closeCount(); n != 1 {
+		t.Fatalf("ended recording closed %d times, want 1", n)
+	}
+	recs[1].send([]float64{0.25})
+	select {
+	case got, ok := <-fresh.Chunks():
+		if !ok || len(got) != 1 || got[0] != 0.25 {
+			t.Fatalf("new lease got %v (open %v), want [0.25]", got, ok)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the new lease got no chunk from the fresh recording")
+	}
+
+	old.Release()
+	if n := recs[1].closeCount(); n != 0 {
+		t.Fatalf("releasing the old lease closed the fresh recording (%d closes)", n)
+	}
+	fresh.Release()
+	if n := recs[1].closeCount(); n != 1 {
+		t.Fatalf("fresh recording closed %d times after its last release, want 1", n)
+	}
+}
+
+// A screen capture that dies on its own tells its leases through Done, and the
+// next lease opens a fresh one.
+func TestScreenReopensAfterTheCaptureEnds(t *testing.T) {
+	o := &screenOpener{}
+	h := NewHubWith(o.open, noAudio, nil)
+
+	old, err := h.Screen(30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.opened[0].end()
+	select {
+	case <-old.Done():
+	case <-time.After(time.Second):
+		t.Fatal("the lease never heard that its capture ended")
+	}
+
+	fresh, err := h.Screen(30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := o.calls(); n != 2 {
+		t.Fatalf("openScreen called %d times, want 2: the ended capture was reused", n)
+	}
+	if got := fresh.Latest(); got != o.opened[1].frame {
+		t.Fatalf("new lease sees frame %+v, want the fresh capture's", got)
+	}
+	select {
+	case <-fresh.Done():
+		t.Fatal("the new lease's capture reads as ended")
+	default:
+	}
+	if n := o.opened[0].closeCount(); n != 1 {
+		t.Fatalf("ended capture closed %d times, want 1", n)
+	}
+
+	old.Release()
+	if n := o.opened[1].closeCount(); n != 0 {
+		t.Fatalf("releasing the old lease closed the fresh capture (%d closes)", n)
+	}
+	fresh.Release()
+	if n := o.opened[1].closeCount(); n != 1 {
+		t.Fatalf("fresh capture closed %d times after the last release, want 1", n)
 	}
 }

@@ -214,6 +214,10 @@ func (r *Recorder) Subscribe() (chunks <-chan []float64, cancel func()) {
 	}
 }
 
+// Done closes once the recording has stopped, whether closed or because parec
+// exited on its own; every subscriber's channel has closed by then.
+func (r *Recorder) Done() <-chan struct{} { return r.done }
+
 // Close stops the recording; subscribers' channels close.
 func (r *Recorder) Close() error {
 	r.closed.Do(func() {

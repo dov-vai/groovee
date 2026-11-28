@@ -29,6 +29,9 @@ func Analyze(chunks <-chan []float64, t Tuning) *Analyzer {
 	return a
 }
 
+// Done closes once the chunks have run out and analysis has stopped.
+func (c *Analyzer) Done() <-chan struct{} { return c.done }
+
 // Tune changes the analysis of a running Analyzer; it applies from the next
 // chunk (~10ms). Safe to call from any goroutine.
 func (c *Analyzer) Tune(t Tuning) {

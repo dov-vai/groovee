@@ -34,7 +34,8 @@ func (f *Frame) At(x, y int) (r, g, b uint8) {
 // Capturer runs a GStreamer pipeline that opens a PipeWire node and streams
 // downscaled RGB frames. The newest frame is kept; Latest never blocks.
 type Capturer struct {
-	cmd *exec.Cmd
+	cmd  *exec.Cmd
+	done chan struct{} // closed once no more frames will come
 
 	mu     sync.RWMutex
 	latest *Frame
@@ -72,13 +73,14 @@ func NewCapturer(pipewireFD int, node uint32, fps int) (*Capturer, error) {
 		return nil, fmt.Errorf("start gst-launch (is gstreamer installed?): %w", err)
 	}
 
-	c := &Capturer{cmd: cmd}
+	c := &Capturer{cmd: cmd, done: make(chan struct{})}
 	go c.readFrames(stdout)
 	return c, nil
 }
 
 // readFrames reads fixed-size RGB frames until the pipe closes.
 func (c *Capturer) readFrames(r io.ReadCloser) {
+	defer close(c.done)
 	frameSize := CaptureWidth * CaptureHeight * 3
 	for {
 		buf := make([]byte, frameSize)
@@ -98,6 +100,10 @@ func (c *Capturer) Latest() *Frame {
 	defer c.mu.RUnlock()
 	return c.latest
 }
+
+// Done closes once the pipeline has stopped sending frames, whether closed or
+// because gst-launch exited on its own.
+func (c *Capturer) Done() <-chan struct{} { return c.done }
 
 // Close stops the pipeline.
 func (c *Capturer) Close() error {
