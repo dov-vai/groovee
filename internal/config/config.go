@@ -14,21 +14,74 @@ import (
 	"github.com/dov-vai/groovee/internal/govee"
 )
 
-// Config is the whole configuration document.
+// Config is the whole configuration document: the devices groovee drives, each
+// with its own mode and settings, plus what they share.
 type Config struct {
-	Device Device `json:"device"`
-	Mode   string `json:"mode"` // "off" | "video" | "audio" | a device mode (IsDeviceMode)
+	Devices []DeviceConfig `json:"devices"`
+	Session Session        `json:"session"`
+	Capture Capture        `json:"capture"`
+}
+
+// Capture is what the devices share: the screen and the audio are each captured
+// once however many devices use them.
+type Capture struct {
+	// RestoreToken remembers the monitor picked in the portal's screen-share
+	// dialog so restarting video sync doesn't re-prompt. It is daemon-owned:
+	// the portal reissues it on every start and the daemon writes it back here.
+	// Clearing it is the "pick a different monitor" gesture — the next start
+	// shows the picker again (the GUI's ClearRestoreToken does exactly that).
+	RestoreToken string `json:"restoreToken,omitempty"`
+
+	// AudioSource is the shared audio capture input: "" = default sink monitor,
+	// else a monitor name.
+	AudioSource string `json:"audioSource"`
+}
+
+// DeviceConfig is one light: where it is, what it does, and the settings of
+// every mode it can run.
+type DeviceConfig struct {
+	IP    string `json:"ip"`
+	Model string `json:"model"` // selects segment count + layout from the catalog
+	Name  string `json:"name,omitempty"`
+
+	// Placement says where each of the device's pieces sits around the screen,
+	// in piece order (govee.PiecesFor). Missing entries use the piece's default;
+	// extra ones are ignored.
+	Placement []Placement `json:"placement,omitempty"`
+
+	Layout *LayoutConfig `json:"layout,omitempty"` // optional geometry override
+	Mode   string        `json:"mode"`             // "off" | "video" | "audio" | a device mode (IsDeviceMode)
 	// DeviceMode is the device effect last picked on the Device tab, which
 	// the tray's Device item plays again; "" until one is picked.
-	DeviceMode string        `json:"deviceMode,omitempty"`
-	Video      Video         `json:"video"`
-	Audio      Audio         `json:"audio"`
-	Session    Session       `json:"session"`
-	Layout     *LayoutConfig `json:"layout,omitempty"` // optional geometry override
-	Scene      *Scene        `json:"scene,omitempty"`  // the built-in scene "scene" mode plays
-	Music      Music         `json:"music"`            // what "music" mode plays
-	Color      Color         `json:"color"`            // what "color" mode shows
-	DIY        DIY           `json:"diy"`              // what "diy" mode plays
+	DeviceMode string `json:"deviceMode,omitempty"`
+	Video      Video  `json:"video"`
+	Audio      Audio  `json:"audio"`
+	Scene      *Scene `json:"scene,omitempty"` // the built-in scene "scene" mode plays
+	Music      Music  `json:"music"`           // what "music" mode plays
+	Color      Color  `json:"color"`           // what "color" mode shows
+	DIY        DIY    `json:"diy"`             // what "diy" mode plays
+}
+
+// UnmarshalJSON starts from DefaultDevice so settings a file leaves out keep
+// sane values, as the whole config always did; mode is "off" when absent.
+func (d *DeviceConfig) UnmarshalJSON(data []byte) error {
+	type plain DeviceConfig // no methods, so decoding doesn't recurse
+	p := plain(DefaultDevice("", ""))
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	*d = DeviceConfig(p)
+	return nil
+}
+
+// Device returns the configured device with this IP.
+func (c Config) Device(ip string) (DeviceConfig, bool) {
+	for _, d := range c.Devices {
+		if d.IP == ip {
+			return d, true
+		}
+	}
+	return DeviceConfig{}, false
 }
 
 // DIY is a DIY effect: a style animating a list of colors, or a combo of up
@@ -81,18 +134,18 @@ func IsDeviceMode(mode string) bool {
 	return false
 }
 
-// DeviceEffect is the section the config's device mode plays (nil for other
+// DeviceEffect is the section the device's device mode plays (nil for other
 // modes), for telling whether the effect changed.
-func (c Config) DeviceEffect() any {
-	switch c.Mode {
+func (d DeviceConfig) DeviceEffect() any {
+	switch d.Mode {
 	case "scene":
-		return c.Scene
+		return d.Scene
 	case "music":
-		return c.Music
+		return d.Music
 	case "color":
-		return c.Color
+		return d.Color
 	case "diy":
-		return c.DIY
+		return d.DIY
 	}
 	return nil
 }
@@ -140,17 +193,6 @@ const (
 	OnExitIgnore = "ignore"
 )
 
-// Device identifies the target light and where its pieces sit.
-type Device struct {
-	IP    string `json:"ip"`
-	Model string `json:"model"` // selects segment count + layout from the catalog
-
-	// Placement says where each of the device's pieces sits around the screen,
-	// in piece order (govee.PiecesFor). Missing entries use the piece's default;
-	// extra ones are ignored.
-	Placement []Placement `json:"placement,omitempty"`
-}
-
 // Placement is where one piece of the device sits relative to the screen.
 type Placement struct {
 	Side     string `json:"side"`     // "left" | "above" | "below" | "right"
@@ -169,20 +211,12 @@ type Video struct {
 	FadeOut      float64 `json:"fadeOut"`      // fade-out settling time in ms (higher = longer afterglow); 0 = same as Smoothing
 	Saturation   float64 `json:"saturation"`   // >1 pops
 	GammaCorrect bool    `json:"gammaCorrect"` // average edge pixels in linear light
-
-	// RestoreToken remembers the monitor picked in the portal's screen-share
-	// dialog so restarting video sync doesn't re-prompt. It is daemon-owned:
-	// the portal reissues it on every start and the daemon writes it back here.
-	// Clearing it is the "pick a different monitor" gesture — the next start
-	// shows the picker again (the GUI's ClearRestoreToken does exactly that).
-	RestoreToken string `json:"restoreToken,omitempty"`
 }
 
 // Audio is the audio-reactive mode. It picks one audio Effect and holds each
-// effect's settings; Source is the shared capture input.
+// effect's settings.
 type Audio struct {
 	FPS        int        `json:"fps"`    // stream rate
-	Source     string     `json:"source"` // "" = default sink monitor, else a monitor name
 	Effect     string     `json:"effect"` // bassBounce | gravity | scroll | bandSplit
 	BassBounce BassBounce `json:"bassBounce"`
 }
@@ -224,11 +258,21 @@ type BarConfig struct {
 	Count int `json:"count"`
 }
 
-// Default returns a sensible starting configuration (syncing off).
+// Default returns a starting configuration: no devices yet.
 func Default() Config {
 	return Config{
-		Device: Device{Model: "H6046"},
-		Mode:   "off",
+		Devices: []DeviceConfig{},
+		Session: Session{OnLock: OnLockOff, OnExit: OnExitOff},
+	}
+}
+
+// DefaultDevice returns a device with sensible settings for every mode (syncing
+// off).
+func DefaultDevice(ip, model string) DeviceConfig {
+	return DeviceConfig{
+		IP:    ip,
+		Model: model,
+		Mode:  "off",
 		Video: Video{
 			FPS:          30,
 			EdgeFrac:     0.15,
@@ -239,7 +283,6 @@ func Default() Config {
 		},
 		Audio: Audio{
 			FPS:    30,
-			Source: "",
 			Effect: "bassBounce",
 			BassBounce: BassBounce{
 				Attack:       0.28,
@@ -250,7 +293,6 @@ func Default() Config {
 				Theme:        Theme{Preset: "vu"},
 			},
 		},
-		Session: Session{OnLock: OnLockOff, OnExit: OnExitOff},
 		Music: Music{
 			Preset:      "vivid",
 			Sensitivity: 50,
@@ -298,9 +340,12 @@ func LoadFrom(path string) (Config, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Config{}, fmt.Errorf("parsing %s: %w", path, err)
 	}
-	// Files from before the Device tab: the effect playing is the one picked.
-	if cfg.DeviceMode == "" && IsDeviceMode(cfg.Mode) {
-		cfg.DeviceMode = cfg.Mode
+	// A device playing an effect has picked it, even if the file never said so.
+	for i := range cfg.Devices {
+		d := &cfg.Devices[i]
+		if d.DeviceMode == "" && IsDeviceMode(d.Mode) {
+			d.DeviceMode = d.Mode
+		}
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -350,53 +395,17 @@ func SaveTo(path string, cfg Config) error {
 
 // Validate reports whether the config can be built into a running pipeline.
 func (c Config) Validate() error {
-	switch c.Mode {
-	case "off", "video", "audio", "scene", "music", "color", "diy":
-	default:
-		return fmt.Errorf("unknown mode %q", c.Mode)
-	}
-	if c.DeviceMode != "" && !IsDeviceMode(c.DeviceMode) {
-		return fmt.Errorf("unknown deviceMode %q", c.DeviceMode)
-	}
-	if c.Mode == "scene" && c.Scene == nil {
-		return fmt.Errorf("mode %q needs a scene", c.Mode)
-	}
-	if c.Scene != nil {
-		if _, err := base64.StdEncoding.DecodeString(c.Scene.Param); err != nil {
-			return fmt.Errorf("scene %q: param: %w", c.Scene.Name, err)
+	seen := map[string]bool{}
+	for _, d := range c.Devices {
+		if d.IP == "" {
+			return fmt.Errorf("a device has no IP")
 		}
-	}
-	if c.Mode != "off" && c.Device.IP == "" {
-		return fmt.Errorf("mode %q needs a device IP", c.Mode)
-	}
-	if c.Video.FPS < 0 || c.Audio.FPS < 0 {
-		return fmt.Errorf("fps must be >= 0")
-	}
-	if c.Mode == "audio" {
-		switch c.Audio.Effect {
-		case "bassBounce", "gravity", "scroll", "bandSplit":
-		default:
-			return fmt.Errorf("unknown audio effect %q", c.Audio.Effect)
+		if seen[d.IP] {
+			return fmt.Errorf("device %s is listed twice", d.IP)
 		}
-	}
-	if c.Mode == "music" {
-		if err := c.Music.validate(); err != nil {
-			return fmt.Errorf("music: %w", err)
-		}
-	}
-	if c.Mode == "color" {
-		if err := c.Color.validate(); err != nil {
-			return fmt.Errorf("color: %w", err)
-		}
-	}
-	if c.Mode == "diy" {
-		if err := c.DIY.validate(); err != nil {
-			return fmt.Errorf("diy: %w", err)
-		}
-	}
-	for i, p := range c.Device.Placement {
-		if !govee.Side(p.Side).Valid() {
-			return fmt.Errorf("device.placement[%d]: unknown side %q", i, p.Side)
+		seen[d.IP] = true
+		if err := d.validate(); err != nil {
+			return fmt.Errorf("device %s: %w", d.IP, err)
 		}
 	}
 	switch c.Session.OnLock {
@@ -409,11 +418,61 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("unknown session.onExit %q", c.Session.OnExit)
 	}
-	if c.Layout != nil {
-		if c.Layout.Segments <= 0 {
+	return nil
+}
+
+func (d DeviceConfig) validate() error {
+	switch d.Mode {
+	case "off", "video", "audio", "scene", "music", "color", "diy":
+	default:
+		return fmt.Errorf("unknown mode %q", d.Mode)
+	}
+	if d.DeviceMode != "" && !IsDeviceMode(d.DeviceMode) {
+		return fmt.Errorf("unknown deviceMode %q", d.DeviceMode)
+	}
+	if d.Mode == "scene" && d.Scene == nil {
+		return fmt.Errorf("mode %q needs a scene", d.Mode)
+	}
+	if d.Scene != nil {
+		if _, err := base64.StdEncoding.DecodeString(d.Scene.Param); err != nil {
+			return fmt.Errorf("scene %q: param: %w", d.Scene.Name, err)
+		}
+	}
+	if d.Video.FPS < 0 || d.Audio.FPS < 0 {
+		return fmt.Errorf("fps must be >= 0")
+	}
+	if d.Mode == "audio" {
+		switch d.Audio.Effect {
+		case "bassBounce", "gravity", "scroll", "bandSplit":
+		default:
+			return fmt.Errorf("unknown audio effect %q", d.Audio.Effect)
+		}
+	}
+	if d.Mode == "music" {
+		if err := d.Music.validate(); err != nil {
+			return fmt.Errorf("music: %w", err)
+		}
+	}
+	if d.Mode == "color" {
+		if err := d.Color.validate(); err != nil {
+			return fmt.Errorf("color: %w", err)
+		}
+	}
+	if d.Mode == "diy" {
+		if err := d.DIY.validate(); err != nil {
+			return fmt.Errorf("diy: %w", err)
+		}
+	}
+	for i, p := range d.Placement {
+		if !govee.Side(p.Side).Valid() {
+			return fmt.Errorf("placement[%d]: unknown side %q", i, p.Side)
+		}
+	}
+	if d.Layout != nil {
+		if d.Layout.Segments <= 0 {
 			return fmt.Errorf("layout.segments must be > 0")
 		}
-		for i, b := range c.Layout.Bars {
+		for i, b := range d.Layout.Bars {
 			if b.Count <= 0 || b.Start < 0 {
 				return fmt.Errorf("layout.bars[%d] invalid", i)
 			}

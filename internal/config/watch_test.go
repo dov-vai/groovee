@@ -36,8 +36,7 @@ func TestWatchReportsChangesToTheFile(t *testing.T) {
 	}
 
 	cfg := Default()
-	cfg.Mode = "off"
-	cfg.Video.FPS = 42
+	cfg.Capture.AudioSource = "some.monitor"
 	if err := SaveTo(path, cfg); err != nil {
 		t.Fatal(err)
 	}

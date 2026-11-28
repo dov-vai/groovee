@@ -3,17 +3,16 @@ package config
 import "testing"
 
 func TestPieceMask(t *testing.T) {
-	h6046 := func(off ...bool) Config {
-		cfg := Default()
-		cfg.Device.Model = "H6046"
+	h6046 := func(off ...bool) DeviceConfig {
+		cfg := DefaultDevice("192.168.1.2", "H6046")
 		for i, o := range off {
-			cfg.Device.Placement = append(cfg.Device.Placement, Placement{Side: []string{"left", "right"}[i], Off: o})
+			cfg.Placement = append(cfg.Placement, Placement{Side: []string{"left", "right"}[i], Off: o})
 		}
 		return cfg
 	}
 	tests := []struct {
 		name string
-		cfg  Config
+		cfg  DeviceConfig
 		mask byte
 		ok   bool
 	}{
@@ -31,8 +30,7 @@ func TestPieceMask(t *testing.T) {
 		})
 	}
 
-	lamp := Default()
-	lamp.Device.Model = "H6022"
+	lamp := DefaultDevice("192.168.1.247", "H6022")
 	if _, ok := lamp.PieceMask(); ok {
 		t.Error("H6022 has a piece mask, want none (its pieces can't be switched alone)")
 	}
