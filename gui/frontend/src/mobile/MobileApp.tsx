@@ -268,7 +268,7 @@ export default function MobileApp() {
   const alert = [error, playError].filter(Boolean).join("\n");
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-4 pb-8">
+    <div className="mx-auto max-w-2xl overflow-x-clip px-4 pt-4 pb-8">
       {alert && (
         <Alert className="mb-4" status="danger">
           <Alert.Indicator />

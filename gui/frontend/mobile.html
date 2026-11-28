@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>groovee</title>
   <style>
-    html { background: #0c0c11; color-scheme: dark; }
+    /* Everything is sized in rem, so a larger root font zooms the whole
+       screen, the way the desktop's zoom does (hooks/useZoom): a little
+       bigger than the window's, to be easier to tap. */
+    html { background: #0c0c11; color-scheme: dark; font-size: 115%; }
+    /* A phone shows no scrollbars: rows and the page scroll under a finger,
+       and a bar only takes room from them. The desktop window keeps its own. */
+    * { scrollbar-width: none; }
+    *::-webkit-scrollbar { display: none; }
   </style>
 </head>
 <body class="bg-background font-sans text-foreground">

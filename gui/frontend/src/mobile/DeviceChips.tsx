@@ -73,7 +73,7 @@ export function DeviceChips({
       <SectionHeading>Devices</SectionHeading>
       {/* Runs to the card's edges, so a chip scrolled off goes under them
           rather than stopping short of them. */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1">
         {devices.map((d) => (
           <Chip
             device={d}
@@ -166,7 +166,7 @@ function Chip({
         aria-expanded={menuOpen}
         aria-haspopup="dialog"
         aria-label={`${name} menu`}
-        className="absolute top-1 right-1 grid size-6 place-items-center rounded-full text-muted outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"
+        className="absolute top-0 right-0 grid size-9 place-items-center rounded-full text-muted outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"
         type="button"
         onClick={() => setMenuOpen(true)}
       >

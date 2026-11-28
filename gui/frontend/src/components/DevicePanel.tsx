@@ -141,7 +141,9 @@ export function DevicePanel({
   const shown = subTabs.find((t) => t.id === tab) ?? subTabs[0];
 
   return (
-    <div className="flex flex-col gap-3">
+    // A container, so the sub-tabs can tighten up when the panel is narrow (a
+    // phone) rather than spilling past its edge.
+    <div className="@container flex flex-col gap-3">
       {subTabs.length > 1 && (
         <ToggleButtonGroup
           disallowEmptySelection
@@ -156,9 +158,10 @@ export function DevicePanel({
           }}
         >
           {subTabs.map((t, i) => (
-            <ToggleButton className="gap-1.5" id={t.id} key={t.id}>
+            <ToggleButton className="gap-1.5 @max-[22rem]:px-2" id={t.id} key={t.id}>
               {i > 0 && <ToggleButtonGroup.Separator />}
-              {t.icon}
+              {/* Only the names where even tighter tabs don't fit. */}
+              <span className="contents @max-[17rem]:hidden">{t.icon}</span>
               {t.name}
               {cfg.mode === t.id && <PlayingDot />}
             </ToggleButton>

@@ -79,7 +79,9 @@ export function ScenePanel({
 
   return (
     <Tabs selectedKey={shown} onSelectionChange={(k) => setTab(String(k))}>
-      <Tabs.List aria-label="Scene categories" className="overflow-x-auto">
+      {/* HeroUI sizes the row to its tabs (max-content); held to the panel's
+          width instead, it scrolls rather than widening everything around it. */}
+      <Tabs.List aria-label="Scene categories" className="w-full overflow-x-auto">
         {categories.map((c) => (
           <Tabs.Tab className="gap-1.5 text-xs whitespace-nowrap" id={c.name} key={c.name}>
             {c.name}
