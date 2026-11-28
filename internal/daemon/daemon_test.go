@@ -2,212 +2,16 @@ package daemon
 
 import (
 	"context"
-	"fmt"
 	"os"
-	"sync/atomic"
+	"reflect"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/dov-vai/groovee/internal/app"
 	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/ipc"
 	"github.com/dov-vai/groovee/internal/session"
 )
-
-// TestPowerOffOnExit covers when leaving takes the lights with it. Exiting is
-// the one transition with no counterpart to restore the lights, so the cases it
-// must leave alone matter as much as the ones it acts on.
-func TestPowerOffOnExit(t *testing.T) {
-	cfg := func(mode, onExit string) config.Config {
-		c := config.Default()
-		c.Mode = mode
-		c.Session.OnExit = onExit
-		return c
-	}
-	tests := []struct {
-		name string
-		cfg  config.Config
-		want bool
-	}{
-		{"syncing, default preference", cfg("video", config.OnExitOff), true},
-		{"syncing, told to leave them", cfg("video", config.OnExitIgnore), false},
-		{"audio counts too", cfg("audio", config.OnExitOff), true},
-		{"not syncing, so not ours to touch", cfg("off", config.OnExitOff), false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := powerOffOnExit(tt.cfg); got != tt.want {
-				t.Fatalf("powerOffOnExit(%q, %q) = %v, want %v",
-					tt.cfg.Mode, tt.cfg.Session.OnExit, got, tt.want)
-			}
-		})
-	}
-}
-
-// waitMode polls the daemon until CurrentMode matches want or times out.
-func waitMode(t *testing.T, d *Daemon, want string) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if d.CurrentMode() == want {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("mode never became %q (still %q)", want, d.CurrentMode())
-}
-
-// TestReactsToConfigFile checks the daemon applies the initial config and swaps
-// the running effect when the config file changes on disk. It exercises the
-// load → watch → debounce → apply path without needing real hardware: the
-// applied effect is recorded synchronously, so effects that can't actually run
-// in a headless test still prove the reaction.
-func TestReactsToConfigFile(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	d := New()
-	runErr := make(chan error, 1)
-	go func() { runErr <- d.Run(ctx) }()
-
-	// No file yet → defaults, which is "off".
-	waitMode(t, d, "off")
-
-	// Write a config selecting audio mode; the watcher should react.
-	cfg := config.Default()
-	cfg.Device.IP = "192.168.1.50"
-	cfg.Mode = "audio"
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	waitMode(t, d, "audio")
-
-	// SetMode (the tray path) should switch back and persist to the file.
-	if err := d.SetMode("off"); err != nil {
-		t.Fatalf("SetMode: %v", err)
-	}
-	waitMode(t, d, "off")
-
-	got, err := config.Load()
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	if got.Mode != "off" {
-		t.Fatalf("config file not updated by SetMode: mode=%q", got.Mode)
-	}
-
-	cancel()
-	select {
-	case <-runErr:
-	case <-time.After(2 * time.Second):
-		t.Fatal("daemon did not shut down on cancel")
-	}
-}
-
-// idlePipeline classifies changes like the real pipeline but streams nothing,
-// counting how often it was started.
-type idlePipeline struct {
-	*app.Pipeline
-	starts *atomic.Int32
-}
-
-func (p idlePipeline) Run(ctx context.Context) error {
-	p.starts.Add(1)
-	<-ctx.Done()
-	return nil
-}
-
-// A tuning change reaches the running pipeline without restarting it — for
-// video, a restart is a visible pause while the screen cast reopens — while a
-// mode change still starts afresh.
-func TestTuningChangeDoesNotRestart(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	cfg.Device.IP = "127.0.0.1" // power commands go nowhere
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-
-	var starts atomic.Int32
-	d := New()
-	d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
-		return idlePipeline{app.New(cfg, hooks), &starts}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	runErr := make(chan error, 1)
-	go func() { runErr <- d.Run(ctx) }()
-	defer func() {
-		cancel()
-		<-runErr
-	}()
-
-	waitFor(t, "the first start", func() bool { return starts.Load() == 1 })
-
-	cfg.Audio.BassBounce.Gain = 2.5
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	waitFor(t, "the gain change to be adopted", func() bool {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		return d.applied.Audio.BassBounce.Gain == 2.5
-	})
-	time.Sleep(50 * time.Millisecond) // a restart would have started by now
-	if n := starts.Load(); n != 1 {
-		t.Fatalf("pipeline started %d times after a gain change, want it kept running (1)", n)
-	}
-
-	cfg.Mode = "video"
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	waitFor(t, "a restart for the mode change", func() bool { return starts.Load() == 2 })
-	if got := d.CurrentMode(); got != "video" {
-		t.Errorf("mode = %q after the restart, want video", got)
-	}
-}
-
-// waitFor polls cond until it holds or a deadline passes.
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-// A scene runs on the device itself, so "keep audio" on lock keeps it too.
-func TestShouldRunSceneOnLock(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "scene"
-	cfg.Session.OnLock = config.OnLockKeepAudio
-	if !shouldRun(cfg, true, false) {
-		t.Error("scene with keepAudio stopped on lock, want it kept")
-	}
-	cfg.Session.OnLock = config.OnLockOff
-	if shouldRun(cfg, true, false) {
-		t.Error("scene with onLock off kept running on lock, want it stopped")
-	}
-}
-
-// Every device effect plays on the device itself, so keepAudio keeps it like
-// a scene.
-func TestShouldRunDeviceEffectsOnLock(t *testing.T) {
-	cfg := config.Default()
-	cfg.Session.OnLock = config.OnLockKeepAudio
-	for _, mode := range []string{"music", "color", "diy"} {
-		cfg.Mode = mode
-		if !shouldRun(cfg, true, false) {
-			t.Errorf("%s with keepAudio stopped on lock, want it kept", mode)
-		}
-	}
-}
 
 // Daemons in these tests must never take the real daemon's socket: give the
 // whole package its own runtime directory.
@@ -222,138 +26,225 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// A window asking for a brightness gets it set and announced back, and a
-// change made from the tray is announced to the window too.
-func TestBrightnessOverTheChannel(t *testing.T) {
+// TestReactsToConfigFile checks the daemon applies the initial config and swaps
+// the running effect when the config file changes on disk. It exercises the
+// load → watch → debounce → apply path with the real pipeline: the applied
+// mode is recorded synchronously, so effects that can't actually run in a
+// headless test still prove the reaction.
+func TestReactsToConfigFile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg := config.Default()
-	cfg.Device.IP = "127.0.0.1" // brightness commands go nowhere
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("save: %v", err)
-	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	d := New()
-	ctx, cancel := context.WithCancel(context.Background())
 	runErr := make(chan error, 1)
 	go func() { runErr <- d.Run(ctx) }()
-	defer func() {
-		cancel()
-		<-runErr
-	}()
 
-	var c *ipc.Client
-	waitFor(t, "the daemon's socket", func() bool {
-		var err error
-		c, err = ipc.Dial(ipc.Path())
-		return err == nil
+	// No file yet → defaults, which is no devices.
+	waitFor(t, "the defaults to be applied", func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.hasApplied
 	})
-	defer c.Close()
+	if s := d.Status(); len(s) != 0 {
+		t.Fatalf("status with no config = %+v, want no devices", s)
+	}
+
+	// Write a config with an audio device; the watcher should react.
+	if err := config.Save(setup(lightBar(ipA, "audio"))); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	waitMode(t, d, ipA, "audio")
+
+	// SetMode (the tray path) should switch back and persist to the file.
+	if err := d.SetMode(ipA, "off"); err != nil {
+		t.Fatalf("SetMode: %v", err)
+	}
+	waitMode(t, d, ipA, "off")
+
+	got, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if dev, _ := got.Device(ipA); dev.Mode != "off" {
+		t.Fatalf("config file not updated by SetMode: mode=%q", dev.Mode)
+	}
+
+	cancel()
+	select {
+	case <-runErr:
+	case <-time.After(2 * time.Second):
+		t.Fatal("daemon did not shut down on cancel")
+	}
+}
+
+// A tuning change reaches the running pipeline without restarting it — for
+// video, a restart is a visible pause while the screen cast reopens — while a
+// mode change still starts afresh.
+func TestTuningChangeDoesNotRestart(t *testing.T) {
+	a := lightBar(ipA, "audio")
+	r := newRig(t, setup(a))
+	defer r.stop()
+	waitFor(t, "the first start", func() bool { return r.of(ipA).starts.Load() == 1 })
+
+	a.Audio.BassBounce.Gain = 2.5
+	r.save(t, setup(a))
+	waitFor(t, "the gain change to be adopted", func() bool {
+		r.d.mu.Lock()
+		defer r.d.mu.Unlock()
+		dev, _ := r.d.applied.Device(ipA)
+		return dev.Audio.BassBounce.Gain == 2.5
+	})
+	time.Sleep(50 * time.Millisecond) // a restart would have started by now
+	if n := r.of(ipA).starts.Load(); n != 1 {
+		t.Fatalf("pipeline started %d times after a gain change, want it kept running (1)", n)
+	}
+
+	a.Mode = "video"
+	r.save(t, setup(a))
+	waitFor(t, "a restart for the mode change", func() bool { return r.of(ipA).starts.Load() == 2 })
+	waitMode(t, r.d, ipA, "video")
+}
+
+// A window asking for a brightness gets it set and announced back, naming the
+// device, and a change made from the tray is announced to the window too.
+func TestBrightnessOverTheChannel(t *testing.T) {
+	r := newRig(t, setup(lightBar(ipA, "off")))
+	defer r.stop()
 
 	next := func() ipc.Message {
-		select {
-		case m := <-c.Messages():
-			return m
-		case <-time.After(2 * time.Second):
-			t.Fatal("no announcement")
+		for {
+			select {
+			case m := <-r.window.Messages():
+				if m.Type == ipc.TypeBrightness {
+					return m
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("no brightness announced")
+				return ipc.Message{}
+			}
 		}
-		return ipc.Message{}
 	}
 
-	if err := c.Send(ipc.Message{Type: ipc.TypeBrightness, Brightness: 55}); err != nil {
+	if err := r.window.Send(ipc.Message{Type: ipc.TypeBrightness, IP: ipA, Brightness: 55}); err != nil {
 		t.Fatal(err)
 	}
-	if m := next(); m.Type != ipc.TypeBrightness || m.Brightness != 55 {
+	if m := next(); m.IP != ipA || m.Brightness != 55 {
 		t.Errorf("after asking for 55%%, announced %+v", m)
 	}
-	if got := d.Brightness(); got != 55 {
+	if got := r.d.Status()[0].Brightness; got != 55 {
 		t.Errorf("daemon's brightness = %d, want 55", got)
 	}
 
-	if err := d.SetBrightness(30); err != nil { // as the tray does
+	if err := r.d.SetBrightness(ipA, 30); err != nil { // as the tray does
 		t.Fatal(err)
 	}
-	if m := next(); m.Brightness != 30 {
+	if m := next(); m.IP != ipA || m.Brightness != 30 {
 		t.Errorf("after the tray set 30%%, announced %+v", m)
 	}
 }
 
-// blinkRecorder is a pipeline that streams nothing but records blinks, as a
-// streaming one would take them.
-type blinkRecorder struct {
-	idlePipeline
-	blinks chan []int
+// Brightness is per device, and the tray's scroll moves every device by the
+// same step from its own level.
+func TestBrightnessIsPerDevice(t *testing.T) {
+	r := newRig(t, setup(lightBar(ipA, "off"), lightBar(ipB, "off")))
+	defer r.stop()
+
+	if err := r.d.SetBrightness(ipA, 80); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.d.SetBrightness(ipB, 30); err != nil {
+		t.Fatal(err)
+	}
+	r.d.AdjustAllBrightness(5)
+	if got := brightnesses(r.d.Status()); !reflect.DeepEqual(got, []int{85, 35}) {
+		t.Errorf("after +5, brightness = %v, want [85 35]", got)
+	}
+	r.d.AdjustAllBrightness(30)
+	if got := brightnesses(r.d.Status()); !reflect.DeepEqual(got, []int{100, 65}) {
+		t.Errorf("after +30, brightness = %v, want [100 65] (clamped)", got)
+	}
+	r.d.SetAllBrightness(40)
+	if got := brightnesses(r.d.Status()); !reflect.DeepEqual(got, []int{40, 40}) {
+		t.Errorf("after setting all to 40, brightness = %v, want [40 40]", got)
+	}
+	if err := r.d.SetBrightness("10.0.0.9", 50); err == nil {
+		t.Error("setting the brightness of a device not in the setup succeeded, want an error")
+	}
 }
 
-func (b blinkRecorder) Blink(segments []int) bool {
-	b.blinks <- segments
-	return true
+func brightnesses(st []DeviceStatus) []int {
+	var out []int
+	for _, s := range st {
+		out = append(out, s.Brightness)
+	}
+	return out
 }
 
-// A window's blink request reaches the running pipeline, which blinks inside
-// its stream rather than being stopped.
+// A window's blink request reaches the named device's running pipeline, which
+// blinks inside its stream rather than being stopped.
 func TestBlinkReachesThePipeline(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	cfg.Device.IP = "127.0.0.1"
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-
-	var starts atomic.Int32
-	blinks := make(chan []int, 1)
-	d := New()
-	d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
-		return blinkRecorder{idlePipeline{app.New(cfg, hooks), &starts}, blinks}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	runErr := make(chan error, 1)
-	go func() { runErr <- d.Run(ctx) }()
-	defer func() {
-		cancel()
-		<-runErr
-	}()
-	waitFor(t, "the first start", func() bool { return starts.Load() == 1 })
-
-	var c *ipc.Client
-	waitFor(t, "the daemon's socket", func() bool {
-		var err error
-		c, err = ipc.Dial(ipc.Path())
-		return err == nil
+	r := newRig(t, setup(lightBar(ipA, "audio"), lightBar(ipB, "audio")))
+	defer r.stop()
+	waitFor(t, "the first starts", func() bool {
+		return r.of(ipA).starts.Load() == 1 && r.of(ipB).starts.Load() == 1
 	})
-	defer c.Close()
-	if err := c.Send(ipc.Message{Type: ipc.TypeBlink, Segments: []int{10, 11}}); err != nil {
+
+	if err := r.window.Send(ipc.Message{Type: ipc.TypeBlink, IP: ipB, Segments: []int{10, 11}}); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case got := <-blinks:
-		if len(got) != 2 || got[0] != 10 || got[1] != 11 {
+	case got := <-r.of(ipB).blinks:
+		if !reflect.DeepEqual(got, []int{10, 11}) {
 			t.Errorf("pipeline blinked %v, want [10 11]", got)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the blink never reached the pipeline")
 	}
-	if n := starts.Load(); n != 1 {
+	select {
+	case got := <-r.of(ipA).blinks:
+		t.Errorf("the other device blinked %v too", got)
+	default:
+	}
+	if n := r.of(ipB).starts.Load(); n != 1 {
 		t.Errorf("pipeline started %d times, want 1 (a blink mustn't restart it)", n)
+	}
+}
+
+// A blink naming no segments flashes the whole device: every segment of its
+// layout.
+func TestBlinkWithoutSegmentsFlashesTheWholeDevice(t *testing.T) {
+	r := newRig(t, setup(lightBar(ipA, "audio")))
+	defer r.stop()
+	waitFor(t, "the first start", func() bool { return r.of(ipA).starts.Load() == 1 })
+
+	if err := r.window.Send(ipc.Message{Type: ipc.TypeBlink, IP: ipA}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-r.of(ipA).blinks:
+		if len(got) != 20 || got[0] != 0 || got[19] != 19 {
+			t.Errorf("pipeline blinked %v, want all 20 segments of the H6046", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the blink never reached the pipeline")
 	}
 }
 
 // Every applied mode is announced, so the tray can mark it, whoever changed it.
 func TestModeChangesAreAnnounced(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg := config.Default()
-	cfg.Device.IP = "127.0.0.1"
-	if err := config.Save(cfg); err != nil {
+	if err := config.Save(setup(lightBar(ipA, "off"))); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
-	var starts atomic.Int32
-	modes := make(chan string, 4)
+	statuses := make(chan []DeviceStatus, 8)
 	d := New()
-	d.OnModeChange(func(m string) { modes <- m })
-	d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
-		return idlePipeline{app.New(cfg, hooks), &starts}
-	}
+	d.lights = fakeLights{make(chan string, 32)}
+	r := &rig{runs: newRuns()}
+	d.newPipeline = r.pipeline
+	d.OnStatus(func(s []DeviceStatus) { statuses <- s })
 	ctx, cancel := context.WithCancel(context.Background())
 	runErr := make(chan error, 1)
 	go func() { runErr <- d.Run(ctx) }()
@@ -362,224 +253,106 @@ func TestModeChangesAreAnnounced(t *testing.T) {
 		<-runErr
 	}()
 
-	next := func() string {
+	next := func() []DeviceStatus {
 		select {
-		case m := <-modes:
-			return m
+		case s := <-statuses:
+			return s
 		case <-time.After(2 * time.Second):
-			t.Fatal("no mode announced")
+			t.Fatal("no status announced")
 		}
-		return ""
+		return nil
 	}
-	if m := next(); m != "off" {
-		t.Errorf("first announced mode %q, want off", m)
+	if s := next(); len(s) != 0 {
+		t.Errorf("registering before Run announced %+v, want no devices", s)
 	}
-	cfg.Mode = "audio"
-	if err := config.Save(cfg); err != nil {
+	if s := next(); len(s) != 1 || s[0].Mode != "off" {
+		t.Errorf("first announced status %+v, want the device in off", s)
+	}
+	if err := config.Save(setup(lightBar(ipA, "audio"))); err != nil {
 		t.Fatalf("save: %v", err)
 	}
-	if m := next(); m != "audio" {
-		t.Errorf("after switching, announced %q, want audio", m)
+	if s := next(); len(s) != 1 || s[0].Mode != "audio" {
+		t.Errorf("after switching, announced %+v, want audio", s)
 	}
 }
 
-// Registering for brightness hands over the level already known, so a tray
-// that appears after the first read still shows it.
-func TestOnBrightnessReportsTheKnownLevel(t *testing.T) {
-	d := New()
-	d.brightnessChanged(40)
-	got := 0
-	d.OnBrightness(func(p int) { got = p })
-	if got != 40 {
-		t.Errorf("registering got %d, want the known 40", got)
+// Registering for the status hands over what's already known, so a tray that
+// appears after the first brightness read still shows it.
+func TestOnStatusReportsTheKnownLevel(t *testing.T) {
+	r := newRig(t, setup(lightBar(ipA, "off")))
+	defer r.stop()
+	if err := r.d.SetBrightness(ipA, 40); err != nil {
+		t.Fatal(err)
 	}
-}
-
-// startIdle runs a daemon on cfg with an idle pipeline, returning it and a
-// stop func.
-func startIdle(t *testing.T, cfg config.Config) (*Daemon, *atomic.Int32, func()) {
-	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	starts := new(atomic.Int32)
-	d := New()
-	d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
-		return idlePipeline{app.New(cfg, hooks), starts}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	runErr := make(chan error, 1)
-	go func() { runErr <- d.Run(ctx) }()
-	waitMode(t, d, cfg.Mode)
-	return d, starts, func() {
-		cancel()
-		<-runErr
+	var (
+		mu  sync.Mutex
+		got [][]DeviceStatus
+	)
+	r.d.OnStatus(func(s []DeviceStatus) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, s)
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) == 0 || len(got[0]) != 1 || got[0][0].Brightness != 40 {
+		t.Errorf("registering got %+v, want the known 40", got)
 	}
 }
 
 // The tray's Device item plays the device effect last picked.
 func TestResumeDevice(t *testing.T) {
-	cfg := config.Default()
-	cfg.Device.IP = "127.0.0.1"
-	cfg.DeviceMode = "scene"
-	cfg.Scene = &config.Scene{Name: "Fire", Code: 2440}
-	d, _, stop := startIdle(t, cfg)
-	defer stop()
-	if err := d.ResumeDevice(); err != nil {
+	dev := lightBar(ipA, "off")
+	dev.DeviceMode = "scene"
+	dev.Scene = &config.Scene{Name: "Fire", Code: 2440}
+	r := newRig(t, setup(dev))
+	defer r.stop()
+	if err := r.d.ResumeDevice(ipA); err != nil {
 		t.Fatalf("ResumeDevice: %v", err)
 	}
-	waitMode(t, d, "scene")
+	waitMode(t, r.d, ipA, "scene")
 }
 
 func TestResumeDeviceWithoutPick(t *testing.T) {
-	cfg := config.Default()
-	cfg.Device.IP = "127.0.0.1"
-	d, _, stop := startIdle(t, cfg)
-	defer stop()
-	if err := d.ResumeDevice(); err == nil {
+	r := newRig(t, setup(lightBar(ipA, "off")))
+	defer r.stop()
+	if err := r.d.ResumeDevice(ipA); err == nil {
 		t.Error("ResumeDevice with nothing picked succeeded, want an error")
 	}
-	if m := d.CurrentMode(); m != "off" {
+	if m := r.d.Status()[0].Mode; m != "off" {
 		t.Errorf("mode %q, want it left off", m)
 	}
 }
 
-// fakeLights records the device commands the daemon sends.
-type fakeLights struct{ calls chan string }
-
-func (f fakeLights) SetPower(_ config.Config, on bool) error {
-	f.calls <- map[bool]string{true: "power on", false: "power off"}[on]
-	return nil
-}
-
-func (f fakeLights) SetPieces(_ config.Config, mask byte) error {
-	f.calls <- fmt.Sprintf("pieces %02x", mask)
-	return nil
-}
-
-// runningPipeline counts its starts and how many are running now.
-type runningPipeline struct {
-	*app.Pipeline
-	starts, running *atomic.Int32
-}
-
-func (p runningPipeline) Run(ctx context.Context) error {
-	p.starts.Add(1)
-	p.running.Add(1)
-	defer p.running.Add(-1)
-	<-ctx.Done()
-	return nil
-}
-
-// powerRig is a running daemon with fake lights and session events, and a
-// window connected to it.
-type powerRig struct {
-	d               *Daemon
-	starts, running *atomic.Int32
-	calls           chan string
-	session         chan session.Event
-	window          *ipc.Client
-	stop            func()
-}
-
-func newPowerRig(t *testing.T, cfg config.Config) *powerRig {
-	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg.Device.IP = "127.0.0.1"
-	cfg.Device.Model = "H6046"
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("save: %v", err)
+// The tray can only pick a mode for a device in the setup.
+func TestSetModeForAnUnknownDevice(t *testing.T) {
+	r := newRig(t, setup(lightBar(ipA, "off")))
+	defer r.stop()
+	if err := r.d.SetMode("10.0.0.9", "audio"); err == nil {
+		t.Error("SetMode for a device not in the setup succeeded, want an error")
 	}
-	r := &powerRig{
-		starts: new(atomic.Int32), running: new(atomic.Int32),
-		calls: make(chan string, 32), session: make(chan session.Event),
-	}
-	r.d = New()
-	r.d.lights = fakeLights{r.calls}
-	r.d.sessionEvents = func(context.Context) (<-chan session.Event, error) { return r.session, nil }
-	r.d.newPipeline = func(cfg config.Config, hooks app.Hooks) pipeline {
-		return runningPipeline{app.New(cfg, hooks), r.starts, r.running}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	runErr := make(chan error, 1)
-	go func() { runErr <- r.d.Run(ctx) }()
-	waitMode(t, r.d, cfg.Mode)
-	waitFor(t, "the daemon's socket", func() bool {
-		var err error
-		r.window, err = ipc.Dial(ipc.Path())
-		return err == nil
-	})
-	r.stop = func() {
-		r.window.Close()
-		cancel()
-		<-runErr
-	}
-	return r
-}
-
-// expect waits for the next device command and checks it.
-func (r *powerRig) expect(t *testing.T, want string) {
-	t.Helper()
-	select {
-	case got := <-r.calls:
-		if got != want {
-			t.Fatalf("device got %q, want %q", got, want)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatalf("device never got %q", want)
+	if err := r.d.ResumeDevice("10.0.0.9"); err == nil {
+		t.Error("ResumeDevice for a device not in the setup succeeded, want an error")
 	}
 }
-
-// quiet checks no device command arrives for a while.
-func (r *powerRig) quiet(t *testing.T) {
-	t.Helper()
-	select {
-	case got := <-r.calls:
-		t.Fatalf("device got %q, want nothing", got)
-	case <-time.After(300 * time.Millisecond):
-	}
-}
-
-// drain discards the commands sent so far (the start's power-on).
-func (r *powerRig) drain() {
-	time.Sleep(100 * time.Millisecond)
-	for {
-		select {
-		case <-r.calls:
-		default:
-			return
-		}
-	}
-}
-
-func (r *powerRig) power(t *testing.T, on bool) {
-	t.Helper()
-	if err := r.window.Send(ipc.Message{Type: ipc.TypePower, On: on}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func (r *powerRig) event(kind session.Kind) { r.session <- session.Event{Kind: kind} }
 
 func TestPowerOffParksAndKeepsMode(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	r := newPowerRig(t, cfg)
+	r := newRig(t, setup(lightBar(ipA, "audio")))
 	defer r.stop()
-	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	waitFor(t, "audio running", func() bool { return r.of(ipA).running.Load() == 1 })
 	r.drain()
 
-	r.power(t, false)
-	r.expect(t, "power off")
-	waitFor(t, "audio parked", func() bool { return r.running.Load() == 0 })
-	if m := r.d.CurrentMode(); m != "audio" {
-		t.Errorf("mode %q after power off, want audio kept", m)
-	}
+	r.power(t, ipA, false)
+	r.expect(t, ipA+" power off")
+	waitFor(t, "audio parked", func() bool { return r.of(ipA).running.Load() == 0 })
+	waitFor(t, "the status to show audio kept and off", func() bool {
+		s := r.d.Status()[0]
+		return s.Mode == "audio" && !s.On
+	})
 	waitFor(t, "the window told the lights are off", func() bool {
 		select {
 		case m := <-r.window.Messages():
-			return m.Type == ipc.TypePower && !m.On
+			return m.Type == ipc.TypePower && m.IP == ipA && !m.On
 		default:
 			return false
 		}
@@ -587,151 +360,119 @@ func TestPowerOffParksAndKeepsMode(t *testing.T) {
 }
 
 func TestPowerOnResumes(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	r := newPowerRig(t, cfg)
+	r := newRig(t, setup(lightBar(ipA, "audio")))
 	defer r.stop()
-	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	waitFor(t, "audio running", func() bool { return r.of(ipA).running.Load() == 1 })
 	r.drain()
-	r.power(t, false)
-	r.expect(t, "power off")
+	r.power(t, ipA, false)
+	r.expect(t, ipA+" power off")
 
-	r.power(t, true)
-	r.expect(t, "power on")
-	r.expect(t, "pieces 11") // a power cycle forgets which bars were off
-	waitFor(t, "audio running again", func() bool { return r.running.Load() == 1 && r.starts.Load() == 2 })
+	r.power(t, ipA, true)
+	r.expect(t, ipA+" power on")
+	r.expect(t, ipA+" pieces 11") // a power cycle forgets which bars were off
+	waitFor(t, "audio running again", func() bool {
+		return r.of(ipA).running.Load() == 1 && r.of(ipA).starts.Load() == 2
+	})
 }
 
 // Mode off doesn't drive the lights, but the power switch still must.
 func TestPowerOnInOffMode(t *testing.T) {
-	r := newPowerRig(t, config.Default())
+	r := newRig(t, setup(lightBar(ipA, "off")))
 	defer r.stop()
 	r.drain()
-	r.power(t, false)
-	r.expect(t, "power off")
-	r.power(t, true)
-	r.expect(t, "power on")
+	r.power(t, ipA, false)
+	r.expect(t, ipA+" power off")
+	r.power(t, ipA, true)
+	r.expect(t, ipA+" power on")
 }
 
 func TestUnlockWhilePoweredOff(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	r := newPowerRig(t, cfg)
+	r := newRig(t, setup(lightBar(ipA, "audio")))
 	defer r.stop()
-	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	waitFor(t, "audio running", func() bool { return r.of(ipA).running.Load() == 1 })
 	r.drain()
-	r.power(t, false)
-	r.expect(t, "power off")
+	r.power(t, ipA, false)
+	r.expect(t, ipA+" power off")
 
 	r.event(session.Locked)
 	r.event(session.Unlocked)
 	r.quiet(t)
-	if n := r.starts.Load(); n != 1 {
+	if n := r.of(ipA).starts.Load(); n != 1 {
 		t.Errorf("pipeline started %d times, want 1 (unlock mustn't resume a user's off)", n)
 	}
 }
 
 func TestPickingModeWhilePoweredOff(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	r := newPowerRig(t, cfg)
+	a := lightBar(ipA, "audio")
+	r := newRig(t, setup(a))
 	defer r.stop()
-	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	waitFor(t, "audio running", func() bool { return r.of(ipA).running.Load() == 1 })
 	r.drain()
-	r.power(t, false)
-	r.expect(t, "power off")
+	r.power(t, ipA, false)
+	r.expect(t, ipA+" power off")
 
-	cfg.Mode = "video"
-	cfg.Device.IP, cfg.Device.Model = "127.0.0.1", "H6046"
-	if err := config.Save(cfg); err != nil {
-		t.Fatal(err)
-	}
-	r.expect(t, "power on")
-	waitFor(t, "video running", func() bool { return r.running.Load() == 1 })
+	a.Mode = "video"
+	r.save(t, setup(a))
+	r.expect(t, ipA+" power on")
+	waitFor(t, "video running", func() bool { return r.of(ipA).running.Load() == 1 })
 }
 
 func TestPieceOffIsSent(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	r := newPowerRig(t, cfg)
+	a := lightBar(ipA, "audio")
+	r := newRig(t, setup(a))
 	defer r.stop()
-	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	waitFor(t, "audio running", func() bool { return r.of(ipA).running.Load() == 1 })
 	r.drain()
 
-	cfg.Device.IP, cfg.Device.Model = "127.0.0.1", "H6046"
-	cfg.Device.Placement = []config.Placement{{Side: "left", Off: true}, {Side: "right"}}
-	if err := config.Save(cfg); err != nil {
-		t.Fatal(err)
-	}
-	r.expect(t, "pieces 10")
-	if n := r.starts.Load(); n != 1 {
+	a.Placement = []config.Placement{{Side: "left", Off: true}, {Side: "right"}}
+	r.save(t, setup(a))
+	r.expect(t, ipA+" pieces 10")
+	if n := r.of(ipA).starts.Load(); n != 1 {
 		t.Errorf("pipeline started %d times, want 1 (switching a bar off is no restart)", n)
-	}
-}
-
-// Editing the music being played picks it, as picking a scene does.
-func TestPickedMusicEdit(t *testing.T) {
-	prev := config.Default()
-	prev.Mode = "music"
-	next := prev
-	next.Music.Sensitivity = 10
-	if !picked(prev, next) {
-		t.Error("a music edit didn't count as picking it")
-	}
-	next = prev
-	next.Session.OnLock = config.OnLockIgnore
-	if picked(prev, next) {
-		t.Error("a session preference counted as picking an effect")
 	}
 }
 
 // Lights switched off outside groovee (the Govee app, the button) while a mode
 // runs: the power switch must still switch them on.
 func TestPowerOnWhileRunning(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	r := newPowerRig(t, cfg)
+	r := newRig(t, setup(lightBar(ipA, "audio")))
 	defer r.stop()
-	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	waitFor(t, "audio running", func() bool { return r.of(ipA).running.Load() == 1 })
 	r.drain()
 
-	r.power(t, true)
-	r.expect(t, "power on")
+	r.power(t, ipA, true)
+	r.expect(t, ipA+" power on")
 }
 
 // Picking the mode already selected, from the tray, switches the lights back
 // on after the power switch turned them off.
 func TestRepickSameModeWhilePoweredOff(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	r := newPowerRig(t, cfg)
+	r := newRig(t, setup(lightBar(ipA, "audio")))
 	defer r.stop()
-	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	waitFor(t, "audio running", func() bool { return r.of(ipA).running.Load() == 1 })
 	r.drain()
-	r.power(t, false)
-	r.expect(t, "power off")
+	r.power(t, ipA, false)
+	r.expect(t, ipA+" power off")
 
-	if err := r.d.SetMode("audio"); err != nil {
+	if err := r.d.SetMode(ipA, "audio"); err != nil {
 		t.Fatal(err)
 	}
-	r.expect(t, "power on")
-	waitFor(t, "audio running again", func() bool { return r.running.Load() == 1 })
+	r.expect(t, ipA+" power on")
+	waitFor(t, "audio running again", func() bool { return r.of(ipA).running.Load() == 1 })
 }
 
 // Picking the running mode with the lights on changes nothing: no power
 // command, no restart.
 func TestRepickSameModeWhileOn(t *testing.T) {
-	cfg := config.Default()
-	cfg.Mode = "audio"
-	r := newPowerRig(t, cfg)
+	r := newRig(t, setup(lightBar(ipA, "audio")))
 	defer r.stop()
-	waitFor(t, "audio running", func() bool { return r.running.Load() == 1 })
+	waitFor(t, "audio running", func() bool { return r.of(ipA).running.Load() == 1 })
 	r.drain()
-	if err := r.d.SetMode("audio"); err != nil {
+	if err := r.d.SetMode(ipA, "audio"); err != nil {
 		t.Fatal(err)
 	}
 	r.quiet(t)
-	if n := r.starts.Load(); n != 1 {
+	if n := r.of(ipA).starts.Load(); n != 1 {
 		t.Errorf("pipeline started %d times, want 1", n)
 	}
 }
