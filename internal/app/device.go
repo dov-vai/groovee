@@ -11,6 +11,18 @@ import (
 
 // The device modes: effects the device plays by itself once told to.
 
+// PlayDevice sends dev's device effect once, straight to the device, without a
+// daemon.
+func PlayDevice(dev config.DeviceConfig) error {
+	layout, _ := Arrange(dev)
+	c, err := newController(dev, layout)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return playDevice(dev, c)
+}
+
 // playDevice sends cfg's device effect.
 func playDevice(cfg config.DeviceConfig, c *govee.LANController) error {
 	switch cfg.Mode {

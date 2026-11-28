@@ -527,7 +527,7 @@ export namespace govee {
 
 }
 
-export namespace main {
+export namespace panels {
 	
 	export class PieceInfo {
 	    name: string;

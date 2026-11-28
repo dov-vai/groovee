@@ -3,7 +3,7 @@
 import {audio} from '../models';
 import {config} from '../models';
 import {govee} from '../models';
-import {main} from '../models';
+import {panels} from '../models';
 import {scenes} from '../models';
 
 export function AudioSources():Promise<Array<audio.Source>>;
@@ -30,9 +30,9 @@ export function GetConfig():Promise<config.Config>;
 
 export function Identify(arg1:string):Promise<govee.Device>;
 
-export function Pieces(arg1:string,arg2:config.LayoutConfig):Promise<Array<main.PieceInfo>>;
+export function Pieces(arg1:string,arg2:config.LayoutConfig):Promise<Array<panels.PieceInfo>>;
 
-export function Products():Promise<Array<main.Product>>;
+export function Products():Promise<Array<panels.Product>>;
 
 export function Quit():Promise<void>;
 

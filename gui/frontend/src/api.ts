@@ -10,7 +10,7 @@
 import * as App from "../wailsjs/go/main/App";
 import { EventsOn } from "../wailsjs/runtime/runtime";
 import { config } from "../wailsjs/go/models";
-import type { audio, govee, main, scenes as sceneModels } from "../wailsjs/go/models";
+import type { audio, govee, panels, scenes as sceneModels } from "../wailsjs/go/models";
 import type {
   AppConfig,
   DeviceMode,
@@ -27,7 +27,7 @@ import type {
 
 export type Device = govee.Device;
 export type AudioSource = audio.Source;
-export type Product = main.Product;
+export type Product = panels.Product;
 
 export const loadConfig = async (): Promise<AppConfig> => normalize(await App.GetConfig());
 
