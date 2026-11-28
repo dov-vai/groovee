@@ -7,11 +7,17 @@ import (
 	"github.com/dov-vai/groovee/internal/govee"
 )
 
+// Frames is anything that hands out the newest captured frame, nil before the
+// first: a Capturer, or a lease on one shared between devices.
+type Frames interface {
+	Latest() *Frame
+}
+
 // EdgeSource turns the latest captured frame into per-segment colors: each
 // piece of the device samples the screen edge it's placed at (see Regions).
 // It implements ledsync.Source.
 type EdgeSource struct {
-	Cap *Capturer
+	Cap Frames
 	EdgeSettings
 
 	prev       []govee.RGB
