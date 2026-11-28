@@ -78,6 +78,7 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 		keepAlive = DefaultKeepAlive
 	}
 	st := State{Source: src, Layout: layoutOf(target), FPS: opts.FPS}
+	reassert := reasserts(target)
 
 	if err := target.BeginStream(); err != nil {
 		return err
@@ -112,7 +113,7 @@ func Run(ctx context.Context, target govee.SyncTarget, src Source, opts Options)
 			// not: something else can switch it off mid-stream (a blink from
 			// the GUI ends with streaming off) and frames alone don't bring
 			// it back.
-			if now.Sub(lastBegin) >= keepAlive {
+			if reassert && now.Sub(lastBegin) >= keepAlive {
 				if err := target.BeginStream(); err != nil {
 					return err
 				}
@@ -197,6 +198,15 @@ func absDiff(a, b uint8) int {
 		return int(a - b)
 	}
 	return int(b - a)
+}
+
+// reasserts reports whether streaming mode may be re-asserted mid-stream: yes
+// unless the target says otherwise (govee.LANController.ReassertsStream).
+func reasserts(target govee.SyncTarget) bool {
+	if r, ok := target.(interface{ ReassertsStream() bool }); ok {
+		return r.ReassertsStream()
+	}
+	return true
 }
 
 // layoutOf returns the target's physical layout when it exposes one, or a

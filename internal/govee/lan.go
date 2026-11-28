@@ -157,6 +157,15 @@ func (c *LANController) BeginStream() error {
 	return c.sendRazer(razerModeFrame(true))
 }
 
+// ReassertsStream reports whether the handshake can be re-sent mid-stream
+// without showing, to bring back a device something else switched out of
+// streaming. The Table Lamp 2 restarts streaming on every handshake, going
+// dark for a moment, so it only takes the first.
+func (c *LANController) ReassertsStream() bool {
+	p, ok := catalog[normalizeModel(c.device.Model)]
+	return !ok || !p.beginRestarts
+}
+
 // EndStream disables segment-streaming mode.
 func (c *LANController) EndStream() error {
 	return c.sendRazer(razerModeFrame(false))

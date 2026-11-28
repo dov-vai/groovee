@@ -39,6 +39,11 @@ type profile struct {
 	product Product
 	layout  Layout
 	pieces  []Piece
+
+	// beginRestarts: the device restarts streaming on every handshake, going
+	// dark for a moment, so it takes one only at the start (see
+	// LANController.ReassertsStream).
+	beginRestarts bool
 }
 
 // Govee's picture of each model, on its image host. The file names carry a
@@ -82,6 +87,9 @@ var catalog = map[string]profile{
 		product: Product{"Table Lamp 2", KindTableLamp, imageH6022},
 		layout:  SerpentineLayout(12, 11, true),
 		pieces:  []Piece{standing("Table Lamp 2", 12)},
+		// Re-sent once a second, the handshake made it blink once a second;
+		// one frame a second alone kept it streaming (2026-11-28).
+		beginRestarts: true,
 	},
 
 	"H612F": strip(12, Product{"3m RGBIC+W Strip Light", KindStrip, imageH612F}),

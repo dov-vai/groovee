@@ -63,6 +63,30 @@ func TestRunReassertsStreamingWhileFramesChange(t *testing.T) {
 	}
 }
 
+// lamp is a target that restarts streaming on every handshake, as the Table
+// Lamp 2 does, and says so.
+type lamp struct{ target }
+
+func (*lamp) ReassertsStream() bool { return false }
+
+// A target that restarts streaming on a handshake gets only the first, moving
+// picture or not: each re-assert would blink it.
+func TestRunAssertsOnceWhenTheTargetRestarts(t *testing.T) {
+	tg := &lamp{}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	Run(ctx, tg, &changing{}, Options{FPS: 200, KeepAlive: 20 * time.Millisecond})
+
+	tg.mu.Lock()
+	defer tg.mu.Unlock()
+	if tg.frames < 10 {
+		t.Fatalf("only %d frames sent; the test didn't run long enough to judge", tg.frames)
+	}
+	if tg.begins != 1 {
+		t.Errorf("BeginStream called %d times, want only the first", tg.begins)
+	}
+}
+
 // fixed renders one color and remembers the layout it was last handed. Its
 // fields are deliberately unguarded: updates must reach it on the render
 // goroutine, which -race checks.
