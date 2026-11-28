@@ -1,6 +1,6 @@
-// Package app turns a config.Config into a running sync pipeline. It is the one
-// place that maps configuration to concrete devices, effects, capture sources,
-// and themes, so both the daemon and the CLI can share identical behavior.
+// Package app turns a device's config into a running sync pipeline. It is the
+// one place that maps configuration to concrete effects, capture sources, and
+// themes, so both the daemon and the CLI can share identical behavior.
 package app
 
 import (
@@ -14,6 +14,7 @@ import (
 
 	"github.com/dov-vai/groovee/internal/albumart"
 	"github.com/dov-vai/groovee/internal/audio"
+	"github.com/dov-vai/groovee/internal/capture"
 	"github.com/dov-vai/groovee/internal/config"
 	"github.com/dov-vai/groovee/internal/govee"
 	"github.com/dov-vai/groovee/internal/ledsync"
@@ -21,25 +22,22 @@ import (
 	"github.com/dov-vai/groovee/internal/screen"
 )
 
-// Hooks lets the caller observe state the pipeline discovers at runtime. All
-// fields are optional; a nil hook is simply not called.
-type Hooks struct {
-	// OnRestoreToken reports the portal restore token issued when video mode
-	// opens its screen-cast session. The daemon persists it to the config so the
-	// next start skips the picker. It fires once per session start, on the
-	// pipeline's goroutine, and may report the same token as last time.
-	OnRestoreToken func(token string)
+// Captures lends out the screen cast and audio recording that every device's
+// pipeline shares. *capture.Hub is one.
+type Captures interface {
+	Screen(fps int) (*capture.ScreenLease, error)
+	Audio() (*capture.AudioLease, error)
 }
 
-// Pipeline is the sync pipeline for one config. Run streams it; Apply takes a
+// Pipeline is the sync pipeline for one device. Run streams it; Apply takes a
 // changed config into it, retuning the running stream in place where it can, so
 // adjusting a slider doesn't cost a restart — which for video means reopening
 // the screen cast, a visible pause.
 type Pipeline struct {
-	hooks Hooks
+	caps Captures
 
 	mu  sync.Mutex
-	cfg config.Config // the latest config adopted; what Run builds from
+	cfg config.DeviceConfig // the latest config adopted; what Run builds from
 	// retune asks the running stream to catch up with cfg, or is nil while
 	// nothing is streaming (not started yet, between retries, or a mode with no
 	// stream).
@@ -49,16 +47,17 @@ type Pipeline struct {
 	send func(ledsync.Update) bool
 }
 
-// New prepares the pipeline for cfg. Nothing runs until Run.
-func New(cfg config.Config, hooks Hooks) *Pipeline {
-	return &Pipeline{cfg: cfg, hooks: hooks}
+// New prepares the pipeline for dev, borrowing its captures from caps. Nothing
+// runs until Run.
+func New(dev config.DeviceConfig, caps Captures) *Pipeline {
+	return &Pipeline{cfg: dev, caps: caps}
 }
 
 // Apply takes next into the pipeline, reporting false when only a restart can
 // apply it; the pipeline is then left as it was. Otherwise next is adopted —
 // the next Run builds from it — and a running stream is retuned to match
 // between frames. Safe to call from any goroutine, running or not.
-func (p *Pipeline) Apply(next config.Config) bool {
+func (p *Pipeline) Apply(next config.DeviceConfig) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	c := classify(p.cfg, next)
@@ -83,14 +82,14 @@ func (p *Pipeline) Blink(segments []int) bool {
 }
 
 // config returns the latest config adopted.
-func (p *Pipeline) config() config.Config {
+func (p *Pipeline) config() config.DeviceConfig {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.cfg
 }
 
 // Run builds the pipeline from its config and streams it until ctx is
-// cancelled, then tears everything down. Returns nil on a clean cancel. It may
+// cancelled, then tears everything down, giving back the captures it borrowed. Returns nil on a clean cancel. It may
 // be called again after it returns, as the daemon does to retry a failure.
 //
 // For "off" it holds without touching the device until cancelled, so the daemon
@@ -128,43 +127,26 @@ func (p *Pipeline) Run(ctx context.Context) error {
 //
 // It always drives the arranged layout (see Arrange), so reversed pieces reach
 // audio effects as well as video.
-func newController(cfg config.Config, layout govee.Layout) (*govee.LANController, error) {
+func newController(dev config.DeviceConfig, layout govee.Layout) (*govee.LANController, error) {
 	return govee.NewLANController(
-		govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
+		govee.Device{IP: dev.IP, Model: dev.Model},
 		govee.WithListenPort(0), govee.WithLayout(layout),
 	)
 }
 
-func (p *Pipeline) runVideo(ctx context.Context, cfg config.Config, c govee.SyncTarget, pieces []screen.PlacedPiece) error {
+func (p *Pipeline) runVideo(ctx context.Context, cfg config.DeviceConfig, c govee.SyncTarget, pieces []screen.PlacedPiece) error {
 	v := cfg.Video
 
-	sess, err := screen.Open(v.RestoreToken)
+	// The capture is shared with the other devices and runs at least at this
+	// rate, which is why a change to it restarts.
+	lease, err := p.caps.Screen(v.FPS)
 	if err != nil {
 		return err
 	}
-	defer sess.Close()
+	defer lease.Release()
 
-	// Keep the token the portal just issued (it reissues one per start), so a
-	// later restart restores this monitor instead of prompting: here, for a
-	// retry, and via the hook in the config file.
-	if sess.RestoreToken != "" {
-		p.mu.Lock()
-		p.cfg.Video.RestoreToken = sess.RestoreToken
-		p.mu.Unlock()
-		if p.hooks.OnRestoreToken != nil {
-			p.hooks.OnRestoreToken(sess.RestoreToken)
-		}
-	}
-
-	// The capture's rate is fixed here, which is why a change to it restarts.
-	cap, err := screen.NewCapturer(sess.FD, sess.NodeID, v.FPS)
-	if err != nil {
-		return err
-	}
-	defer cap.Close()
-
-	src := &screen.EdgeSource{Cap: cap, EdgeSettings: edgeSettings(v, pieces)}
-	tune := func(st *ledsync.State, next config.Config) {
+	src := &screen.EdgeSource{Cap: lease, EdgeSettings: edgeSettings(v, pieces)}
+	tune := func(st *ledsync.State, next config.DeviceConfig) {
 		layout, pieces := Arrange(next)
 		st.Layout = layout
 		src.Configure(edgeSettings(next.Video, pieces))
@@ -183,20 +165,17 @@ func edgeSettings(v config.Video, pieces []screen.PlacedPiece) screen.EdgeSettin
 	}
 }
 
-func (p *Pipeline) runAudio(ctx context.Context, cfg config.Config, c govee.SyncTarget) error {
+func (p *Pipeline) runAudio(ctx context.Context, cfg config.DeviceConfig, c govee.SyncTarget) error {
 	a := cfg.Audio
 
-	// Every audio effect reads the same bass meter, so open capture once and let
-	// the effect choose how to render it. The source it records is fixed here,
-	// which is why a change to it restarts.
-	rec, err := audio.Record(a.Source)
+	// Every audio effect reads the same bass meter, so analyze the shared
+	// recording once and let the effect choose how to render it.
+	lease, err := p.caps.Audio()
 	if err != nil {
 		return err
 	}
-	defer rec.Close()
-	ch, cancel := rec.Subscribe()
-	defer cancel()
-	meter := audio.Analyze(ch, tuning(a.BassBounce))
+	defer lease.Release()
+	meter := audio.Analyze(lease.Chunks(), tuning(a.BassBounce))
 
 	// The album theme watches the media player in the background, so each
 	// palette gets a context of its own, ended when it's replaced or the stream
@@ -216,7 +195,7 @@ func (p *Pipeline) runAudio(ctx context.Context, cfg config.Config, c govee.Sync
 		return err
 	}
 	cur := a // what the effect and theme were built from
-	tune := func(st *ledsync.State, next config.Config) {
+	tune := func(st *ledsync.State, next config.DeviceConfig) {
 		n := next.Audio
 		meter.Tune(tuning(n.BassBounce))
 		st.FPS = n.FPS
@@ -270,7 +249,7 @@ func tuning(bb config.BassBounce) audio.Tuning {
 // runDevice starts one of the device's own effects (a scene, music) once and
 // then holds: the device plays it on its own, so there's nothing to stream.
 // Restarting (a config save, an unlock, a resume) sends it again.
-func runDevice(ctx context.Context, cfg config.Config, c *govee.LANController) error {
+func runDevice(ctx context.Context, cfg config.DeviceConfig, c *govee.LANController) error {
 	if err := playDevice(cfg, c); err != nil {
 		return err
 	}
@@ -283,7 +262,7 @@ func runDevice(ctx context.Context, cfg config.Config, c *govee.LANController) e
 // between frames, with the latest config; tune brings the stream's State and
 // whatever its Source reads in line with it, so it must cope with being handed
 // a config that changes nothing.
-func (p *Pipeline) stream(ctx context.Context, c govee.SyncTarget, src ledsync.Source, opts ledsync.Options, tune func(*ledsync.State, config.Config)) error {
+func (p *Pipeline) stream(ctx context.Context, c govee.SyncTarget, src ledsync.Source, opts ledsync.Options, tune func(*ledsync.State, config.DeviceConfig)) error {
 	// One pending update is enough however many changes pile up, since it reads
 	// the config when it runs rather than when it was sent.
 	updates := make(chan ledsync.Update, 1)

@@ -28,11 +28,13 @@ func (c change) String() string {
 // Restarts are what this exists to avoid — restarting video reopens the screen
 // cast, a visible pause — so they're kept to what really is fixed once a
 // pipeline starts: the mode, the device and its geometry, and per mode what it
-// opened at the start (the capture's rate, the audio source, the scene sent).
-func classify(cur, next config.Config) change {
+// opened at the start (the capture's rate, the scene sent). The screen's restore
+// token and the audio source are shared by every device, so the daemon restarts
+// the affected pipelines itself when they change.
+func classify(cur, next config.DeviceConfig) change {
 	if cur.Mode != next.Mode ||
-		cur.Device.IP != next.Device.IP ||
-		cur.Device.Model != next.Device.Model ||
+		cur.IP != next.IP ||
+		cur.Model != next.Model ||
 		!reflect.DeepEqual(cur.Layout, next.Layout) {
 		return restart
 	}
@@ -40,20 +42,14 @@ func classify(cur, next config.Config) change {
 	switch cur.Mode {
 	case "video":
 		v, w := cur.Video, next.Video
-		// The portal reissues the restore token on every start; only clearing
-		// it — "pick another monitor" — means anything to a running cast.
-		if v.FPS != w.FPS || (v.RestoreToken != "" && w.RestoreToken == "") {
+		if v.FPS != w.FPS {
 			return restart
 		}
-		v.RestoreToken, w.RestoreToken = "", ""
 		if !reflect.DeepEqual(v, w) || placementChanged(cur, next) {
 			return live
 		}
 	case "audio":
 		a, b := cur.Audio, next.Audio
-		if a.Source != b.Source {
-			return restart
-		}
 		if !reflect.DeepEqual(a, b) || placementChanged(cur, next) {
 			return live
 		}
@@ -66,6 +62,6 @@ func classify(cur, next config.Config) change {
 	return unaffected
 }
 
-func placementChanged(cur, next config.Config) bool {
-	return !reflect.DeepEqual(cur.Device.Placement, next.Device.Placement)
+func placementChanged(cur, next config.DeviceConfig) bool {
+	return !reflect.DeepEqual(cur.Placement, next.Placement)
 }

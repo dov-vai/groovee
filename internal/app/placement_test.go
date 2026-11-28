@@ -43,9 +43,8 @@ func TestResolveCantLie(t *testing.T) {
 }
 
 func TestArrangeReverses(t *testing.T) {
-	cfg := config.Default()
-	cfg.Device.Model = "H6046"
-	cfg.Device.Placement = []config.Placement{{Side: "left", Reversed: true}}
+	cfg := config.DefaultDevice("192.0.2.1", "H6046")
+	cfg.Placement = []config.Placement{{Side: "left", Reversed: true}}
 
 	layout, pieces := Arrange(cfg)
 	if got, want := layout.Column(0), []int{9, 8, 7, 6, 5, 4, 3, 2, 1, 0}; !reflect.DeepEqual(got, want) {

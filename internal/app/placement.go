@@ -37,15 +37,15 @@ func Resolve(pieces []govee.Piece, saved []config.Placement) []Placed {
 // Arrange works out the layout the device should be driven with and where its
 // pieces sit. Reversed pieces have their columns flipped in the layout itself,
 // so every effect and video see the same orientation without handling it.
-func Arrange(cfg config.Config) (govee.Layout, []screen.PlacedPiece) {
-	layout := govee.LayoutFor(cfg.Device.Model, 0)
+func Arrange(dev config.DeviceConfig) (govee.Layout, []screen.PlacedPiece) {
+	layout := govee.LayoutFor(dev.Model, 0)
 	var override *govee.Layout
-	if cfg.Layout != nil {
-		layout = cfg.Layout.Layout()
+	if dev.Layout != nil {
+		layout = dev.Layout.Layout()
 		override = &layout
 	}
 
-	placed := Resolve(govee.PiecesFor(cfg.Device.Model, override), cfg.Device.Placement)
+	placed := Resolve(govee.PiecesFor(dev.Model, override), dev.Placement)
 	var reversed []int
 	pieces := make([]screen.PlacedPiece, len(placed))
 	for i, p := range placed {
