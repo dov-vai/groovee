@@ -52,6 +52,10 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            // The page hides its scrollbars (mobile.html); the WebView draws
+            // its own over them unless told not to.
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView,
