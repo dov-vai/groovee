@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The themed icon (Android 13+) uses only the alpha: the swirl's silhouette.
+     Themed glyphs sit smaller than full-colour artwork, so this one is 44dp
+     tall in the 108dp layer (29.63% top and bottom) and 41.11dp wide (30.97%
+     left and right), keeping icon.png's aspect. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="30.97%"
+    android:insetRight="30.97%"
+    android:insetTop="29.63%"
+    android:insetBottom="29.63%">
+    <bitmap
+        android:filter="true"
+        android:mipMap="true"
+        android:src="@drawable/groovee_icon" />
+</inset>

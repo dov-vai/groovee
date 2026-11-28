@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Groovee" parent="Base.Theme.Groovee">
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+        <!-- The launcher icon's foreground: the splash draws it in a 240dp box
+             and shows the middle 160dp, the same proportions as the launcher's
+             108dp layer and 72dp mask, so the same inset fits both. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

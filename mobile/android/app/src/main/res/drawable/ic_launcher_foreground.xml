@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- assets/icon.png (513x549) centred in the adaptive icon's 108dp layer,
+     a little inside the 66dp safe zone, keeping its aspect: 58dp tall
+     (23.15% top and bottom), 54.2dp wide (24.91% left and right). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="24.91%"
+    android:insetRight="24.91%"
+    android:insetTop="23.15%"
+    android:insetBottom="23.15%">
+    <bitmap
+        android:filter="true"
+        android:mipMap="true"
+        android:src="@drawable/groovee_icon" />
+</inset>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark, no action bar; the window is the page's colour so nothing
+         flashes white before the first paint. -->
+    <style name="Base.Theme.Groovee" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+
+    <style name="Theme.Groovee" parent="Base.Theme.Groovee" />
+</resources>

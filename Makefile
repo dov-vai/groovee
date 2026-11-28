@@ -21,7 +21,8 @@ PIXDIR  := $(DESTDIR)$(PREFIX)/share/pixmaps
 RELEASE_LDFLAGS := -s -w
 
 .PHONY: help build gui gui-dev all release release-cli release-gui \
-        install uninstall enable disable daemon test vet clean
+        install uninstall enable disable daemon test vet clean \
+        android android-aar android-web android-install
 
 help:
 	@echo "Dev:"
@@ -36,6 +37,9 @@ help:
 	@echo "  enable      enable+start the daemon for the current user (no sudo)"
 	@echo "  disable     stop+disable it for the current user"
 	@echo "  uninstall   remove installed files"
+	@echo "Android (needs gomobile, the Android SDK and NDK):"
+	@echo "  android         build the debug APK (Go library, phone frontend, app)"
+	@echo "  android-install build it, then install it on the phone with adb"
 	@echo "Checks:"
 	@echo "  test / vet / clean"
 
@@ -53,6 +57,25 @@ all: build gui
 
 daemon: build
 	./groovee daemon
+
+# --- Android app ---
+# The Go side is bound with gomobile into libs/groovee.aar, the phone frontend
+# is built into the app's assets, and Gradle packs both into a debug APK.
+ANDROID_NDK_HOME ?= $(HOME)/Android/Sdk/ndk/29.0.13599879
+
+android-aar:
+	mkdir -p mobile/android/app/libs
+	cd mobile && ANDROID_NDK_HOME=$(ANDROID_NDK_HOME) gomobile bind -target=android/arm64 -androidapi 26 \
+		-javapkg io.github.dovvai.groovee -o android/app/libs/groovee.aar ./bridge
+
+android-web:
+	cd gui/frontend && npm run build:mobile
+
+android: android-aar android-web
+	cd mobile/android && ./gradlew assembleDebug
+
+android-install: android
+	adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 
 # --- release builds ---
 release: release-cli release-gui
