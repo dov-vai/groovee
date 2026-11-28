@@ -347,9 +347,11 @@ export function SetupCard({
           return (
             <div
               className={cx(
-                // Wraps above and below, where the slot is only as wide as the
-                // screen; the side slots grow outwards instead.
-                "flex flex-wrap items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
+                // Several devices sharing a side stack down it, so the side
+                // columns (and the card) don't widen; above and below they sit
+                // in a row, wrapping at the screen's width.
+                "flex items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
+                isHorizontal(side) ? "flex-wrap" : "flex-col",
                 empty ? "h-8" : "min-h-12",
                 area,
                 drag !== null && "border-border",
