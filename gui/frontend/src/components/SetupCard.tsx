@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DotsThreeVerticalIcon } from "@phosphor-icons/react";
-import { Card, Popover } from "@heroui/react";
+import { Card, Popover, Separator } from "@heroui/react";
 import {
   blinkDevice,
   blinkPiece,
@@ -25,7 +25,7 @@ import { DeviceActions } from "./DeviceActions";
 import type { Discovery } from "./DeviceList";
 import { PieceMenu } from "./PieceMenu";
 import { PiecePicture } from "./PiecePicture";
-import { InfoTip, PlayingDot, SectionHeading, cx } from "./ui";
+import { InfoTip, SectionHeading, cx } from "./ui";
 
 // Where the lights are: a small drawing of the screen with every piece of every
 // device in the setup on the side it physically sits. Drag a piece to another
@@ -35,7 +35,9 @@ import { InfoTip, PlayingDot, SectionHeading, cx } from "./ui";
 // reversing a piece also turns its audio fill around.
 //
 // Every piece says what its device is doing, so every light can be read
-// without picking it.
+// without picking it. A device with no pieces to draw (still loading, or a
+// model without any) is drawn as its name instead, under the screen, so it can
+// still be picked, renamed or removed.
 //
 // Dragging is done with plain pointer events, not the browser's drag and drop:
 // WebKitGTK never sends the release after a native drop, so the next click in
@@ -81,6 +83,11 @@ const modeLabel = (d: DeviceSettings): string => {
       return "Off";
   }
 };
+
+/** What a device is called in the drawing: its own name, else the catalog's,
+ *  else its model or address. */
+const nameOf = (d: DeviceSettings, product: Product | undefined) =>
+  d.name || product?.name || d.model || d.ip;
 
 /** The device a piece's menu belongs to: its name, else the catalog's, with
  *  the model. */
@@ -138,8 +145,11 @@ function usePiecesByDevice(devices: DeviceSettings[]): Record<string, PieceInfo[
     let live = true;
     const list = JSON.parse(wanted) as [string, string, LayoutConfig | null][];
     for (const [ip, model, layout] of list) {
-      void fetchPieces(model, layout ?? undefined).then(
+      // A failed fetch leaves the device as it was drawn: without pieces it
+      // still shows by name.
+      fetchPieces(model, layout ?? undefined).then(
         (p) => live && setByIp((cur) => ({ ...cur, [ip]: p })),
+        () => {},
       );
     }
     return () => {
@@ -215,6 +225,32 @@ export function SetupCard({
   );
   // With one device it's always the selected one, so marking it says nothing.
   const markSelected = devices.length > 1;
+  // Drawn by name instead of by pieces.
+  const pieceless = setup.filter((s) => s.pieces.length === 0);
+
+  // A menu whose piece or device has gone (moved to another address, removed
+  // elsewhere) is forgotten, so it can't reopen if the key comes back.
+  const keys = [...placed.map((p) => p.key), ...pieceless.map((s) => `${s.device.ip}:device`)];
+  const openGone = openKey !== null && !keys.includes(openKey);
+  useEffect(() => {
+    if (openGone) setOpenKey(null);
+  }, [openGone]);
+
+  // The device's own part of a menu.
+  const actionsFor = (device: DeviceSettings, product: Product | undefined, hasBlink: boolean) => (
+    <DeviceActions
+      device={device}
+      hasBlink={hasBlink}
+      productName={product?.name}
+      onBlink={() => blinkDevice(device.ip, device.model, device.layout)}
+      onChangeAddress={(to) => onChangeAddress(device.ip, to)}
+      onRemove={() => {
+        setOpenKey(null);
+        onRemove(device.ip);
+      }}
+      onRename={(name) => onRename(device.ip, name)}
+    />
+  );
 
   // Every edit writes every piece's placement of that device, so what's saved
   // is what's shown.
@@ -326,7 +362,7 @@ export function SetupCard({
                 const { device, product, piece, index, placement } = item;
                 const own = setup.find((s) => s.device.ip === device.ip)!;
                 const isOn = powers[device.ip] !== false;
-                const deviceName = device.name || product?.name || device.model;
+                const deviceName = nameOf(device, product);
                 const openMenu = () => {
                   onSelect(device.ip);
                   setOpenKey(item.key);
@@ -370,20 +406,9 @@ export function SetupCard({
                       onChange={(patch) => edit(device.ip, index, patch)}
                       onSide={(s) => moveTo(item, s)}
                     >
-                      <DeviceActions
-                        device={device}
-                        // With one piece, the piece's own Blink already
-                        // blinks the whole device.
-                        hasBlink={own.pieces.length !== 1}
-                        productName={product?.name}
-                        onBlink={() => blinkDevice(device.ip, device.model, device.layout)}
-                        onChangeAddress={(to) => onChangeAddress(device.ip, to)}
-                        onRemove={() => {
-                          setOpenKey(null);
-                          onRemove(device.ip);
-                        }}
-                        onRename={(name) => onRename(device.ip, name)}
-                      />
+                      {/* With one piece, the piece's own Blink already blinks
+                          the whole device. */}
+                      {actionsFor(device, product, own.pieces.length !== 1)}
                     </PieceMenu>
                   </PlacedPiece>
                 );
@@ -392,6 +417,40 @@ export function SetupCard({
           );
         })}
       </div>
+
+      {pieceless.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap justify-center gap-2">
+          {pieceless.map(({ device, product }) => {
+            const key = `${device.ip}:device`;
+            const name = nameOf(device, product);
+            return (
+              <DeviceLabel
+                isOn={powers[device.ip] !== false}
+                isOpen={openKey === key}
+                isSelected={markSelected && device.ip === selectedIp}
+                key={key}
+                device={device}
+                name={name}
+                onClose={() => setOpenKey((cur) => (cur === key ? null : cur))}
+                onMenu={() => {
+                  onSelect(device.ip);
+                  setOpenKey(key);
+                }}
+                onSelect={() => onSelect(device.ip)}
+              >
+                <div className="flex w-64 flex-col gap-1">
+                  <div>
+                    <p className="text-sm font-semibold">{name}</p>
+                    <p className="text-xs text-muted">{subtitleOf(device, product)}</p>
+                  </div>
+                  <Separator className="my-2" />
+                  {actionsFor(device, product, true)}
+                </div>
+              </DeviceLabel>
+            );
+          })}
+        </div>
+      )}
 
       {/* The piece follows the pointer while it's dragged. */}
       {dragged && (
@@ -412,19 +471,72 @@ export function SetupCard({
   );
 }
 
-/** A device's mode in a word, with the playing dot while it plays; dimmed
- *  while the device is switched off. */
+/** A device's mode in a word, dimmed while the device is switched off. Never
+ *  cut short: a long scene name wraps instead. */
 function ModeLabel({ device, isOn }: { device: DeviceSettings; isOn: boolean }) {
   return (
     <span
       className={cx(
-        "flex max-w-24 items-center gap-1 text-[0.6875rem] font-medium text-foreground transition-opacity",
+        "max-w-28 text-center text-[0.6875rem] leading-tight font-medium text-foreground transition-opacity",
         !isOn && "opacity-50",
       )}
     >
-      <span className="truncate">{modeLabel(device)}</span>
-      {device.mode !== "off" && isOn && <PlayingDot />}
+      {modeLabel(device)}
     </span>
+  );
+}
+
+/** A device with no pieces to draw, by name and mode: click picks it,
+ *  right-click or its ⋮ opens what can be done to it. */
+function DeviceLabel({
+  device,
+  name,
+  isOn,
+  isSelected,
+  isOpen,
+  onSelect,
+  onMenu,
+  onClose,
+  children,
+}: {
+  device: DeviceSettings;
+  name: string;
+  isOn: boolean;
+  isSelected: boolean;
+  isOpen: boolean;
+  onSelect: () => void;
+  onMenu: () => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const spot = useRef<HTMLDivElement>(null);
+  return (
+    <div className="flex items-center gap-0.5" ref={spot}>
+      <button
+        aria-label={name}
+        aria-pressed={isSelected}
+        className={cx(
+          "flex flex-col items-center rounded-lg px-1.5 py-1 outline-none transition-colors hover:bg-default focus-visible:ring-2 focus-visible:ring-accent",
+          isSelected && "bg-accent/10 ring-1 ring-accent",
+        )}
+        type="button"
+        onClick={onSelect}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onMenu();
+        }}
+      >
+        <span className="text-[0.6875rem] whitespace-nowrap text-muted">{name}</span>
+        <ModeLabel device={device} isOn={isOn} />
+      </button>
+      <MenuButton isOpen={isOpen} label={`${name} menu`} onPress={onMenu} />
+      <Popover isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
+        <Popover.Content placement="bottom" triggerRef={spot}>
+          <Popover.Arrow />
+          <MenuDialog>{children}</MenuDialog>
+        </Popover.Content>
+      </Popover>
+    </div>
   );
 }
 
