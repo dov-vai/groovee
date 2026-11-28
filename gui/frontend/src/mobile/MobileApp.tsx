@@ -354,9 +354,11 @@ export default function MobileApp() {
             <div className="min-w-0 flex-1">
               {/* The value beside the label and the track under both, as
                   Brightness has the card to itself: a phone is too narrow to
-                  fit all three on one line and still leave a track to drag. */}
+                  fit all three on one line and still leave a track to drag.
+                  The value keeps the desktop's width: sized to its input
+                  instead, it spreads over the label. */}
               <SliderRow
-                className="grid-cols-[1fr_auto]! gap-y-1 [grid-template-areas:'label_output'_'track_track']!"
+                className="grid-cols-[1fr_4.5rem]! gap-y-1 [grid-template-areas:'label_output'_'track_track']!"
                 unit="%"
                 icon={<SunIcon />}
                 label="Brightness"
