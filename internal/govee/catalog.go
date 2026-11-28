@@ -72,8 +72,12 @@ var catalog = map[string]profile{
 	},
 
 	// Table Lamp 2: 12 columns around a round body, 11 rows up, wired in a
-	// zigzag from the bottom row. From OpenRGB's table; not yet checked on a
-	// real lamp (groovee layouttest shows whether the columns come out straight).
+	// zigzag from the bottom row. From OpenRGB's table, confirmed on a real lamp
+	// with groovee layouttest (2026-11-28): the columns come out straight. Seen
+	// from the front (the Govee logo; the cable is at the back), they count
+	// from the back through the left side, the front, then the right: column 0
+	// sits a little left of the cable, 3 on the left, 6 at the front, 9 on the
+	// right, the whole ring turned about one column from square.
 	"H6022": {
 		product: Product{"Table Lamp 2", KindTableLamp, imageH6022},
 		layout:  SerpentineLayout(12, 11, true),
