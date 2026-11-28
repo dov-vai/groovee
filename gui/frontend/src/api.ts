@@ -14,6 +14,7 @@ import type { audio, govee, main, scenes as sceneModels } from "../wailsjs/go/mo
 import type {
   AppConfig,
   DeviceMode,
+  DeviceSettings,
   Features,
   LayoutConfig,
   Mode,
@@ -40,12 +41,16 @@ export const onConfigChanged = (cb: (cfg: AppConfig) => void) =>
 export const onClosing = (cb: () => void) => EventsOn("closing", cb);
 export const quit = App.Quit;
 
-/** Calls back with the device's new brightness whenever the daemon announces
+/** Calls back with a device's new brightness whenever the daemon announces
  *  one (the tray's scroll or presets, another window, a fresh read of the
  *  device); returns the unsubscribe. Silent when no daemon is running. */
-export const onBrightnessChanged = (cb: (percent: number) => void) =>
-  EventsOn("brightness-changed", cb);
-export const loadDefaults = async (): Promise<AppConfig> => normalize(await App.Defaults());
+export const onBrightnessChanged = (cb: (ip: string, percent: number) => void) =>
+  EventsOn("brightness-changed", (e: { ip: string; value: number }) => cb(e.ip, e.value));
+
+/** The recommended setup for a device just added, from the same values the
+ *  daemon would use. */
+export const defaultDevice = async (ip: string, model: string): Promise<DeviceSettings> =>
+  normalizeDevice(await App.DefaultDevice(ip, model));
 export const saveConfig = (cfg: AppConfig): Promise<void> =>
   App.SaveConfig(config.Config.createFrom(cfg));
 
@@ -127,9 +132,10 @@ export const features = async (model: string): Promise<Features> => {
 };
 export const setPower = App.SetPower;
 
-/** Calls back whenever the daemon announces the device switched on or off;
+/** Calls back whenever the daemon announces a device switched on or off;
  *  returns the unsubscribe. Silent when no daemon is running. */
-export const onPowerChanged = (cb: (on: boolean) => void) => EventsOn("power-changed", cb);
+export const onPowerChanged = (cb: (ip: string, on: boolean) => void) =>
+  EventsOn("power-changed", (e: { ip: string; value: boolean }) => cb(e.ip, e.value));
 
 // Models are matched the way the Go catalog matches them.
 const modelKey = (model: string) => model.trim().toUpperCase();
@@ -173,30 +179,38 @@ export const loadedDeviceImage = (model: string) => loaded.get(modelKey(model)) 
 // normalize fills in what an older or partial config file may be missing, so the
 // components can treat every field as present.
 function normalize(c: config.Config): AppConfig {
+  return {
+    devices: (c.devices ?? []).map(normalizeDevice),
+    session: {
+      onLock: (c.session?.onLock as OnLock) || "off",
+      onExit: (c.session?.onExit as OnExit) || "off",
+    },
+    capture: {
+      restoreToken: c.capture?.restoreToken || undefined,
+      audioSource: c.capture?.audioSource ?? "",
+    },
+  };
+}
+
+function normalizeDevice(c: config.DeviceConfig): DeviceSettings {
   const th = c.audio.bassBounce.theme ?? {};
   return {
-    device: {
-      ip: c.device?.ip ?? "",
-      model: c.device?.model ?? "",
-      placement: (c.device?.placement ?? []).map((p) => ({
-        side: (p.side as Side) || "left",
-        lying: !!p.lying,
-        reversed: !!p.reversed,
-        off: !!p.off,
-      })),
-    },
+    ip: c.ip ?? "",
+    model: c.model ?? "",
+    name: c.name || undefined,
+    placement: (c.placement ?? []).map((p) => ({
+      side: (p.side as Side) || "left",
+      lying: !!p.lying,
+      reversed: !!p.reversed,
+      off: !!p.off,
+    })),
     mode: (c.mode as Mode) || "off",
     deviceMode: (c.deviceMode as DeviceMode) || undefined,
     video: { ...c.video },
     audio: {
       ...c.audio,
-      source: c.audio.source ?? "",
       effect: c.audio.effect || "bassBounce",
       bassBounce: { ...c.audio.bassBounce, theme: { preset: th.preset, gradient: th.gradient } },
-    },
-    session: {
-      onLock: (c.session?.onLock as OnLock) || "off",
-      onExit: (c.session?.onExit as OnExit) || "off",
     },
     layout: c.layout && { segments: c.layout.segments, bars: c.layout.bars ?? [] },
     scene: c.scene && { name: c.scene.name, code: c.scene.code, param: c.scene.param ?? "" },

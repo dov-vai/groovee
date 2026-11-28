@@ -3,7 +3,7 @@ import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { features as loadFeatures, pieces as loadPieces } from "../api";
 import {
-  type AppConfig,
+  type DeviceSettings,
   type DeviceMode,
   type EffectChange,
   type Features,
@@ -49,11 +49,11 @@ export function DevicePanel({
   onScenePick,
   onEffectChange,
 }: {
-  cfg: AppConfig;
+  cfg: DeviceSettings;
   onScenePick: (scene: SceneConfig) => Promise<void>;
   onEffectChange: EffectChange;
 }) {
-  const { model } = cfg.device;
+  const { model } = cfg;
   const [features, setFeatures] = useState<Features>(NO_FEATURES);
   const [pieces, setPieces] = useState<PieceInfo[]>([]);
   useEffect(() => {
@@ -65,7 +65,7 @@ export function DevicePanel({
     };
   }, [model, cfg.layout]);
 
-  const placements = resolvePlacements(pieces, cfg.device.placement);
+  const placements = resolvePlacements(pieces, cfg.placement);
   const colorPieces: LabelledPiece[] = pieces
     .map((p, index) => ({ p, index }))
     .filter(({ p }) => p.canSwitch)

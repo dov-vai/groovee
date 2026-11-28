@@ -3,7 +3,7 @@ import { Card, Popover } from "@heroui/react";
 import { blinkPiece, pieces as fetchPieces, type Product } from "../api";
 import {
   resolvePlacements,
-  type DeviceConfig,
+  type DeviceSettings,
   type LayoutConfig,
   type PieceInfo,
   type Placement,
@@ -56,7 +56,7 @@ export function SetupCard({
   layout,
   onPlacementChange,
 }: {
-  device: DeviceConfig;
+  device: DeviceSettings;
   layout: LayoutConfig | undefined;
   onPlacementChange: (placement: Placement[]) => void;
 }) {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Spinner } from "@heroui/react";
 import { identify } from "../api";
-import type { DeviceAddress, DeviceConfig } from "../config";
+import type { DeviceAddress } from "../config";
 import { Hint, TextRow } from "./ui";
 
 // Typing an address is a deliberate act with a deliberate end, so it commits on
@@ -18,7 +18,7 @@ export function ManualAddress({
   device,
   onApply,
 }: {
-  device: DeviceConfig;
+  device: DeviceAddress;
   onApply: (device: DeviceAddress) => void;
 }) {
   const [ip, setIp] = useState(device.ip);

@@ -13,7 +13,13 @@ import { getBrightness, onBrightnessChanged, setBrightness } from "../api";
 // shows what the bars are actually doing rather than whatever this window last
 // sent. That read has to bind :4002 and fails while a scan holds it, so the last
 // value stays cached locally as a fallback.
-const KEY = "govee-brightness";
+// Cached per device, so a failed read shows this device's last level rather
+// than whichever one was touched last.
+const cacheKey = (ip: string) => `govee-brightness:${ip}`;
+const cached = (ip: string) => {
+  const n = parseInt(localStorage.getItem(cacheKey(ip)) ?? "", 10);
+  return Number.isFinite(n) ? n : 100;
+};
 const SETTLE_MS = 250;
 /** The daemon announces every change back, this window's own included. One
  *  arriving this soon after the slider moved is an echo of an earlier step of
@@ -29,41 +35,50 @@ export interface Brightness {
 }
 
 export function useBrightness(ip: string): Brightness {
-  const [percent, setPercent] = useState(() => {
-    const cached = parseInt(localStorage.getItem(KEY) ?? "", 10);
-    return Number.isFinite(cached) ? cached : 100;
-  });
+  const [percent, setPercent] = useState(() => cached(ip));
 
-  // Read at send time so a device picked mid-drag still gets the command.
-  const target = useRef(ip);
-  target.current = ip;
+  // Another device shows its own level, not the previous one's, until read.
+  useEffect(() => {
+    currentIp.current = ip;
+    setPercent(cached(ip));
+  }, [ip]);
+  // For reads that finish after the device changed.
+  const currentIp = useRef(ip);
+
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lastSet = useRef(0); // when the slider was last moved here
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // Follow changes made elsewhere: the tray, another window, the device.
+  // Follow changes made elsewhere: the tray, another window, the device. Each
+  // device announces its own, so only this one's are followed.
   useEffect(
     () =>
-      onBrightnessChanged((pct) => {
+      onBrightnessChanged((announcedIp, pct) => {
+        if (announcedIp !== ip) return; // another device's
         if (Date.now() - lastSet.current < ECHO_MS) return;
         setPercent(pct);
-        localStorage.setItem(KEY, String(pct));
+        localStorage.setItem(cacheKey(ip), String(pct));
       }),
-    [],
+    [ip],
   );
 
-  const set = useCallback((next: number) => {
-    lastSet.current = Date.now();
-    setPercent(next);
-    localStorage.setItem(KEY, String(next));
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (!target.current) return;
-      // The device may be unreachable; the slider still reflects the intent.
-      void setBrightness(target.current, next).catch(() => {});
-    }, SETTLE_MS);
-  }, []);
+  // The device is the one the slider moved on, even if another is picked
+  // before the push goes out.
+  const set = useCallback(
+    (next: number) => {
+      lastSet.current = Date.now();
+      setPercent(next);
+      localStorage.setItem(cacheKey(ip), String(next));
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        if (!ip) return;
+        // The device may be unreachable; the slider still reflects the intent.
+        void setBrightness(ip, next).catch(() => {});
+      }, SETTLE_MS);
+    },
+    [ip],
+  );
 
   // Deliberately not called on every device-field keystroke: this is a UDP round
   // trip. Call it once a device is settled — after a scan, or when one is picked.
@@ -76,8 +91,8 @@ export function useBrightness(ip: string): Brightness {
       return; // keep the cached value
     }
     if (pct <= 0) return; // unreachable, or :4002 was busy
-    setPercent(pct);
-    localStorage.setItem(KEY, String(pct));
+    localStorage.setItem(cacheKey(deviceIp), String(pct));
+    if (deviceIp === currentIp.current) setPercent(pct);
   }, []);
 
   return { percent, set, syncFromDevice };

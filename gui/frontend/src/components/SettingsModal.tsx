@@ -4,12 +4,14 @@ import { Button, Modal, Tooltip } from "@heroui/react";
 import {
   DEFAULT_LAYOUT,
   type BarConfig,
+  type DeviceSettings,
   type LayoutConfig,
   type OnExit,
   type OnLock,
   type SessionConfig,
 } from "../config";
 import type { Zoom } from "../hooks/useZoom";
+import { useProduct } from "./DeviceIcon";
 import {
   AddButton,
   Hint,
@@ -44,14 +46,16 @@ export function SettingsModal({
   setZoom,
   session,
   onSessionChange,
-  layout,
+  device,
   onLayoutChange,
 }: Zoom & {
   session: SessionConfig;
   onSessionChange: (patch: Partial<SessionConfig>) => void;
-  layout: LayoutConfig | undefined;
+  /** The selected device, whose geometry is edited here; none before one is set up. */
+  device: DeviceSettings | undefined;
   onLayoutChange: (layout: LayoutConfig | undefined) => void;
 }) {
+  const product = useProduct(device?.model ?? "");
   return (
     <Modal>
       <Tooltip>
@@ -98,8 +102,15 @@ export function SettingsModal({
               />
               <Hint>Also on logout and on Quit from the tray.</Hint>
 
-              <SectionHeading>Light geometry</SectionHeading>
-              <LayoutEditor layout={layout} onChange={onLayoutChange} />
+              {device && (
+                <>
+                  <SectionHeading>
+                    Light geometry: {device.name || product?.name || device.model}
+                  </SectionHeading>
+                  {/* Keyed so each device starts from its own draft. */}
+                  <LayoutEditor key={device.ip} layout={device.layout} onChange={onLayoutChange} />
+                </>
+              )}
             </Modal.Body>
             <Modal.Footer>
               <Button slot="close" variant="secondary">

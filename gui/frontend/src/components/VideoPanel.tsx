@@ -8,14 +8,17 @@ import { Row, SliderRow, SwitchRow } from "./ui";
 export function VideoPanel({
   video,
   onChange,
+  onMonitorCleared,
 }: {
   video: VideoConfig;
   onChange: (patch: Partial<VideoConfig>) => void;
+  /** The remembered monitor was forgotten; it is shared by all devices. */
+  onMonitorCleared: () => void;
 }) {
   return (
     <>
       <Row label="Shared screen">
-        <RepickButton />
+        <RepickButton onCleared={onMonitorCleared} />
       </Row>
       <SliderRow
         label="Frame rate"
@@ -69,16 +72,19 @@ export function VideoPanel({
   );
 }
 
-// RepickButton forgets the remembered monitor. The daemon notices the cleared
+// RepickButton forgets the remembered monitor (capture.restoreToken, shared by
+// all devices). onCleared drops it from the edited config too, or the next
+// auto-save would write the old one back. The daemon notices the cleared
 // token and reopens the portal, so the picker returns — right away if video sync
 // is running, otherwise the next time it starts. The button confirms in place,
 // since with video off there's nothing else to see.
-function RepickButton() {
+function RepickButton({ onCleared }: { onCleared: () => void }) {
   const [result, setResult] = useState("");
 
   const click = async () => {
     try {
       await clearRestoreToken();
+      onCleared();
       setResult("Cleared");
     } catch (e) {
       setResult(`Failed: ${e}`);

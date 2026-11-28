@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "@heroui/react";
-import { audioSources, loadDefaults, type AudioSource } from "../api";
+import { audioSources, defaultDevice, type AudioSource } from "../api";
 import type { AudioConfig, BassBounce } from "../config";
-import { CollapsibleSection, SelectRow, SliderRow, type Option } from "./ui";
+import { CollapsibleSection, Hint, SelectRow, SliderRow, type Option } from "./ui";
 import { ThemePicker } from "./ThemePicker";
 
 // Effects flagged `bass` read the bass envelope, so the bass-tuning sliders
@@ -18,19 +18,24 @@ const EFFECTS = [
 
 export function AudioPanel({
   audio,
+  source,
   onChange,
+  onSourceChange,
 }: {
   audio: AudioConfig;
+  /** The capture source, shared by all devices rather than part of `audio`. */
+  source: string;
   onChange: (patch: Partial<AudioConfig>) => void;
+  onSourceChange: (source: string) => void;
 }) {
-  const sources = useAudioSources(audio.source);
+  const sources = useAudioSources(source);
   const bass = audio.bassBounce;
   const editBass = (patch: Partial<BassBounce>) => onChange({ bassBounce: { ...bass, ...patch } });
 
   // resetTuning restores the bass sliders to the backend defaults (the same
   // values the daemon ships with), without touching the device or theme.
   const resetTuning = async () => {
-    const { attack, release, bassCutoffHz, gain, contrast } = (await loadDefaults()).audio
+    const { attack, release, bassCutoffHz, gain, contrast } = (await defaultDevice("", "")).audio
       .bassBounce;
     editBass({ attack, release, bassCutoffHz, gain, contrast });
   };
@@ -46,9 +51,10 @@ export function AudioPanel({
       <SelectRow
         label="Source"
         options={sources}
-        value={audio.source}
-        onChange={(source) => onChange({ source })}
+        value={source}
+        onChange={onSourceChange}
       />
+      <Hint>Shared by all devices.</Hint>
       <SliderRow
         label="Frame rate"
         max={60}

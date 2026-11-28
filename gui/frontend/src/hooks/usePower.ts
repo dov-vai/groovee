@@ -22,14 +22,22 @@ export function usePower(ip: string): Power {
   const [on, setOn] = useState<boolean | undefined>(undefined);
   const lastSet = useRef({ at: 0, on: true });
 
+  // Another device's state is unknown until read; never show the previous one's.
+  const currentIp = useRef(ip);
+  useEffect(() => {
+    currentIp.current = ip;
+    setOn(undefined);
+  }, [ip]);
+
   useEffect(
     () =>
-      onPowerChanged((next) => {
+      onPowerChanged((announcedIp, next) => {
+        if (announcedIp !== ip) return; // another device's
         const last = lastSet.current;
         if (next === last.on && Date.now() - last.at < ECHO_MS) return;
         setOn(next);
       }),
-    [],
+    [ip],
   );
 
   const set = useCallback(
@@ -44,7 +52,8 @@ export function usePower(ip: string): Power {
   const syncFromDevice = useCallback(async (deviceIp: string) => {
     if (!deviceIp) return;
     try {
-      setOn(await getPower(deviceIp));
+      const read = await getPower(deviceIp);
+      if (deviceIp === currentIp.current) setOn(read);
     } catch {
       // unreachable, or :4002 busy: keep what's shown
     }

@@ -26,15 +26,8 @@ export interface Placement {
   off?: boolean;
 }
 
-export interface DeviceConfig {
-  ip: string;
-  model: string;
-  /** One per piece, in piece order; missing entries use the piece's default. */
-  placement: Placement[];
-}
-
 /** What picking or typing a device decides; the placement follows from it. */
-export type DeviceAddress = Pick<DeviceConfig, "ip" | "model">;
+export type DeviceAddress = Pick<DeviceSettings, "ip" | "model">;
 
 /** One piece of the device, as the GUI backend describes it (gui/pieces.go). */
 export interface PieceInfo {
@@ -76,8 +69,6 @@ export interface VideoConfig {
   fadeOut: number;
   saturation: number;
   gammaCorrect: boolean;
-  /** Daemon-owned; carried through untouched (the Go side rewrites it on save). */
-  restoreToken?: string;
 }
 
 /** A theme is either a named preset or an explicit gradient, never both. */
@@ -97,7 +88,6 @@ export interface BassBounce {
 
 export interface AudioConfig {
   fps: number;
-  source: string;
   effect: string;
   bassBounce: BassBounce;
 }
@@ -117,14 +107,35 @@ export interface LayoutConfig {
   bars: BarConfig[];
 }
 
+/** What every device shares: the screen capture and the audio it listens to. */
+export interface CaptureConfig {
+  /** Daemon-owned; carried through untouched (the Go side rewrites it on save). */
+  restoreToken?: string;
+  /** "" = the default output. */
+  audioSource: string;
+}
+
+/** The whole config file: the setup's devices, and what they share. */
 export interface AppConfig {
-  device: DeviceConfig;
+  devices: DeviceSettings[];
+  session: SessionConfig;
+  capture: CaptureConfig;
+}
+
+/** One device of the setup: where it is, where its pieces sit, and what plays
+ *  on it (internal/config DeviceConfig). */
+export interface DeviceSettings {
+  ip: string;
+  model: string;
+  /** Shown instead of the model's name when set. */
+  name?: string;
+  /** One per piece, in piece order; missing entries use the piece's default. */
+  placement: Placement[];
   mode: Mode;
   /** The device effect last picked, which the tray's Device item plays. */
   deviceMode?: DeviceMode;
   video: VideoConfig;
   audio: AudioConfig;
-  session: SessionConfig;
   /** Absent means "derive the geometry from the model". */
   layout?: LayoutConfig;
   /** The built-in scene "scene" mode plays; absent until one is picked. */
@@ -174,7 +185,7 @@ export interface MusicConfig {
 export type EffectKey = "music" | "color" | "diy";
 export type EffectChange = <K extends EffectKey>(
   key: K,
-  patch: Partial<AppConfig[K]>,
+  patch: Partial<DeviceSettings[K]>,
   /** Write it now rather than after auto-save's pause (a pick, not a drag). */
   playNow?: boolean,
 ) => void;

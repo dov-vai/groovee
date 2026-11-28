@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PowerIcon, SunIcon } from "@phosphor-icons/react";
 import { Alert, Button, Card, Spinner } from "@heroui/react";
-import { loadConfig, onClosing, onConfigChanged, quit, saveConfig, type Device } from "./api";
-import type { AppConfig, DeviceAddress, DeviceConfig, LayoutConfig, Mode } from "./config";
+import {
+  defaultDevice,
+  loadConfig,
+  onClosing,
+  onConfigChanged,
+  quit,
+  saveConfig,
+} from "./api";
+import type { AppConfig, DeviceAddress, DeviceSettings, LayoutConfig, Mode } from "./config";
 import { useAutoSave } from "./hooks/useAutoSave";
 import { useBrightness } from "./hooks/useBrightness";
 import { usePower } from "./hooks/usePower";
@@ -30,13 +37,39 @@ import { TopBar } from "./components/TopBar";
 // same results — the connect screen and the header popover — and the window
 // should only scan once when it opens.
 
-/** The config branches a panel can patch. */
-type Section = "device" | "video" | "audio" | "session";
+/** The branches of a device's settings a panel can patch. */
+type Section = "video" | "audio";
+
+/** Where the window remembers which device it was editing, for the next time it
+ *  opens. */
+const SELECTED_KEY = "groovee.selected";
+
+const rememberedIp = () => {
+  try {
+    return localStorage.getItem(SELECTED_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+
+/** The device being edited: the chosen one while it's in the setup, else the
+ *  first (which is also what a device that vanished from the config falls back
+ *  to). */
+const selectedDevice = (cfg: AppConfig | null, ip: string): DeviceSettings | undefined =>
+  cfg?.devices.find((d) => d.ip === ip) ?? cfg?.devices[0];
+
+/** cfg with the device at ip rewritten. */
+const editDevice = (
+  cfg: AppConfig,
+  ip: string,
+  edit: (d: DeviceSettings) => DeviceSettings,
+): AppConfig => ({ ...cfg, devices: cfg.devices.map((d) => (d.ip === ip ? edit(d) : d)) });
 
 // Pointing at a device keeps where its pieces were placed when the model is the
 // same (a re-pick, or a new address after DHCP); a different model has
 // different pieces, so it starts from their defaults.
-const moveTo = (cur: DeviceConfig, ip: string, model: string): DeviceConfig => ({
+const moveTo = (cur: DeviceSettings, ip: string, model: string): DeviceSettings => ({
+  ...cur,
   ip,
   model,
   placement: sameModel(model, cur.model) ? cur.placement : [],
@@ -51,6 +84,12 @@ export default function App() {
   const { devices, error: scanError, scanning, scan } = useDiscovery();
   const [cfg, setCfg] = useState<AppConfig | null>(null);
   const [error, setError] = useState("");
+  const [chosenIp, setChosenIp] = useState(rememberedIp);
+  const selected = selectedDevice(cfg, chosenIp);
+  const selectedIp = selected?.ip ?? "";
+  // Read by async work that outlives a render (a rescan adding a device).
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
 
   useEffect(() => {
     loadConfig()
@@ -71,7 +110,18 @@ export default function App() {
     };
   }, []);
 
-  const targetIp = cfg?.device.ip ?? "";
+  // The remembered device follows what is actually selected, so a fallback to
+  // the first one (the chosen one left the config) sticks too.
+  useEffect(() => {
+    if (!selectedIp) return;
+    try {
+      localStorage.setItem(SELECTED_KEY, selectedIp);
+    } catch {
+      // not remembered; the first device is selected next time
+    }
+  }, [selectedIp]);
+
+  const targetIp = selectedIp;
   const brightness = useBrightness(targetIp);
   const power = usePower(targetIp);
   const lightsOn = power.on ?? true; // shown on until read
@@ -84,29 +134,59 @@ export default function App() {
     [brightness.syncFromDevice, power.syncFromDevice],
   );
 
-  const patch = useCallback(
-    <K extends Section>(key: K, values: Partial<AppConfig[K]>) =>
-      setCfg((c) => c && { ...c, [key]: { ...c[key], ...values } }),
-    [],
+  // Everything below edits the selected device.
+  const editSelected = useCallback(
+    (edit: (d: DeviceSettings) => DeviceSettings) =>
+      setCfg((c) => c && editDevice(c, selectedIp, edit)),
+    [selectedIp],
   );
-  // A pick fills both fields, but a device that reports no model shouldn't wipe a
-  // hand-entered one.
-  const setDevice = useCallback(
-    (d: Device) =>
-      setCfg((c) => c && { ...c, device: moveTo(c.device, d.IP, d.Model || c.device.model) }),
-    [],
+  const patchDevice = useCallback(
+    <K extends Section>(key: K, values: Partial<DeviceSettings[K]>) =>
+      editSelected((d) => ({ ...d, [key]: { ...d[key], ...values } })),
+    [editSelected],
+  );
+
+  // A device new to the setup starts from the daemon's defaults and is
+  // selected; one already in it is just selected.
+  const addDevice = useCallback(async (ip: string, model: string) => {
+    const added = await defaultDevice(ip, model);
+    setCfg((c) =>
+      !c || c.devices.some((d) => d.ip === ip) ? c : { ...c, devices: [...c.devices, added] },
+    );
+    setChosenIp(ip);
+  }, []);
+  const pickDevice = useCallback(
+    (ip: string, model: string) => {
+      if (cfgRef.current?.devices.some((d) => d.ip === ip)) setChosenIp(ip);
+      else void addDevice(ip, model);
+    },
+    [addDevice],
+  );
+
+  // Typing an address changes where the selected device is; with none set up
+  // yet it adds the first.
+  const changeAddress = useCallback(
+    (d: DeviceAddress) => {
+      if (!selected) return void addDevice(d.ip, d.model);
+      // Another device already there: select it rather than make a duplicate.
+      if (d.ip !== selected.ip && cfgRef.current?.devices.some((x) => x.ip === d.ip)) {
+        setChosenIp(d.ip);
+        return;
+      }
+      editSelected((cur) => moveTo(cur, d.ip, d.model));
+      setChosenIp(d.ip);
+    },
+    [selected, editSelected, addDevice],
   );
 
   const rescan = useCallback(async () => {
     const found = await scan();
-    // Auto-select when there's exactly one device and none is chosen yet, so the
-    // highlight always reflects real state (no "looks selected but isn't").
-    setCfg((c) =>
-      !c || c.device.ip || found.length !== 1
-        ? c
-        : { ...c, device: moveTo(c.device, found[0].IP, found[0].Model || c.device.model) },
-    );
-  }, [scan]);
+    // Auto-select when there's exactly one device and the setup is empty, so
+    // the highlight always reflects real state (no "looks selected but isn't").
+    if (found.length === 1 && !cfgRef.current?.devices.length) {
+      await addDevice(found[0].IP, found[0].Model);
+    }
+  }, [scan, addDevice]);
 
   // Scan once, when the window opens; after that it's the Scan button's job.
   const scanOnOpen = useRef(rescan);
@@ -140,13 +220,13 @@ export default function App() {
   const selectDevice = useCallback(
     (ip: string) => {
       const d = devices.find((x) => x.IP === ip);
-      if (d) setDevice(d);
+      if (d) pickDevice(d.IP, d.Model);
     },
-    [devices, setDevice],
+    [devices, pickDevice],
   );
 
   const save = useCallback(async (next: AppConfig) => {
-    if (next.mode === "scene" && !next.scene) {
+    if (next.devices.some((d) => d.mode === "scene" && !d.scene)) {
       setError("Pick a scene first, or choose another mode.");
       return false;
     }
@@ -185,15 +265,14 @@ export default function App() {
 
   const discovery = { devices, error: scanError, scanning };
   const deviceProps = cfg && {
-    device: cfg.device,
+    device: selected ?? { ip: "", model: "" },
     discovery,
     onSelect: selectDevice,
-    onManualChange: (d: DeviceAddress) =>
-      setCfg((c) => c && { ...c, device: moveTo(c.device, d.ip, d.model) }),
+    onManualChange: changeAddress,
     onRescan: () => void rescan(),
   };
   // Everything below only means something once there's a light to send it to.
-  const connected = !!cfg?.device.ip;
+  const connected = !!selected?.ip;
 
   return (
     <div className="mx-auto max-w-2xl px-5 pt-5 pb-8">
@@ -217,12 +296,12 @@ export default function App() {
           cfg && (
             <>
               <SettingsModal
-                layout={cfg.layout}
+                device={selected}
                 session={cfg.session}
                 onLayoutChange={(layout: LayoutConfig | undefined) =>
-                  setCfg((c) => c && { ...c, layout })
+                  editSelected((d) => ({ ...d, layout }))
                 }
-                onSessionChange={(p) => patch("session", p)}
+                onSessionChange={(p) => setCfg((c) => c && { ...c, session: { ...c.session, ...p } })}
                 {...zoom}
               />
             </>
@@ -236,14 +315,14 @@ export default function App() {
             <Spinner size="sm" /> Loading your settings…
           </div>
         )
-      ) : !connected ? (
+      ) : !selected?.ip ? (
         deviceProps && <ConnectScreen {...deviceProps} />
       ) : (
         <>
           <SetupCard
-            device={cfg.device}
-            layout={cfg.layout}
-            onPlacementChange={(placement) => patch("device", { placement })}
+            device={selected}
+            layout={selected.layout}
+            onPlacementChange={(placement) => editSelected((d) => ({ ...d, placement }))}
           />
 
           <Card className="mb-3.5 flex-row items-center gap-3 px-4 py-2.5">
@@ -277,32 +356,44 @@ export default function App() {
           </Card>
 
           <SyncCard
-            cfg={cfg}
-            onAudioChange={(p) => patch("audio", p)}
-            onModeChange={(mode: Mode) => setCfg((c) => c && { ...c, mode })}
-            onVideoChange={(p) => patch("video", p)}
+            cfg={selected}
+            capture={cfg.capture}
+            onAudioChange={(p) => patchDevice("audio", p)}
+            onAudioSourceChange={(audioSource) =>
+              setCfg((c) => c && { ...c, capture: { ...c.capture, audioSource } })
+            }
+            onModeChange={(mode: Mode) => editSelected((d) => ({ ...d, mode }))}
+            onMonitorCleared={() =>
+              setCfg((c) => c && { ...c, capture: { ...c.capture, restoreToken: undefined } })
+            }
+            onVideoChange={(p) => patchDevice("video", p)}
             onEffectChange={(key, values, playNow) => {
               // Editing an effect plays it; a pick is written at once, a drag
               // through auto-save's usual pause.
-              const play = (c: AppConfig): AppConfig => ({
-                ...c,
+              const play = (d: DeviceSettings): DeviceSettings => ({
+                ...d,
                 mode: key,
                 deviceMode: key,
-                [key]: { ...c[key], ...values },
+                [key]: { ...d[key], ...values },
               });
               if (playNow) {
-                const next = play(cfg);
+                const next = editDevice(cfg, selected.ip, play);
                 setCfg(next);
                 // Picking again what's already picked changes nothing on disk;
                 // with the lights switched off it still means "play this".
                 void autoSave.flush(next).then(() => power.on === false && power.set(true));
               } else {
-                setCfg((c) => c && play(c));
+                editSelected(play);
               }
             }}
             onScenePick={async (scene) => {
               // Played at once: written now rather than after the usual pause.
-              const next: AppConfig = { ...cfg, mode: "scene", deviceMode: "scene", scene };
+              const next = editDevice(cfg, selected.ip, (d) => ({
+                ...d,
+                mode: "scene",
+                deviceMode: "scene",
+                scene,
+              }));
               setCfg(next);
               await autoSave.flush(next);
               if (power.on === false) power.set(true); // see onEffectChange

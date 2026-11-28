@@ -1,8 +1,9 @@
 import { LightbulbIcon, MonitorIcon, WaveformIcon } from "@phosphor-icons/react";
 import { Card, Tabs } from "@heroui/react";
 import {
-  type AppConfig,
   type AudioConfig,
+  type CaptureConfig,
+  type DeviceSettings,
   type EffectChange,
   type Mode,
   type SceneConfig,
@@ -23,16 +24,24 @@ type CardTab = "video" | "audio" | "device";
 
 export function SyncCard({
   cfg,
+  capture,
   onModeChange,
   onVideoChange,
   onAudioChange,
+  onAudioSourceChange,
+  onMonitorCleared,
   onScenePick,
   onEffectChange,
 }: {
-  cfg: AppConfig;
+  /** The selected device's settings. */
+  cfg: DeviceSettings;
+  /** What all devices share. */
+  capture: CaptureConfig;
   onModeChange: (m: Mode) => void;
   onVideoChange: (patch: Partial<VideoConfig>) => void;
   onAudioChange: (patch: Partial<AudioConfig>) => void;
+  onAudioSourceChange: (source: string) => void;
+  onMonitorCleared: () => void;
   onScenePick: (scene: SceneConfig) => Promise<void>;
   onEffectChange: EffectChange;
 }) {
@@ -67,10 +76,15 @@ export function SyncCard({
         {/* Eases every height change in here: tabs, sub-tabs, categories. */}
         <AutoHeight>
           <Tabs.Panel id="video">
-            <VideoPanel video={cfg.video} onChange={onVideoChange} />
+            <VideoPanel video={cfg.video} onChange={onVideoChange} onMonitorCleared={onMonitorCleared} />
           </Tabs.Panel>
           <Tabs.Panel id="audio">
-            <AudioPanel audio={cfg.audio} onChange={onAudioChange} />
+            <AudioPanel
+              audio={cfg.audio}
+              source={capture.audioSource}
+              onChange={onAudioChange}
+              onSourceChange={onAudioSourceChange}
+            />
           </Tabs.Panel>
           <Tabs.Panel id="device">
             <DevicePanel cfg={cfg} onEffectChange={onEffectChange} onScenePick={onScenePick} />
