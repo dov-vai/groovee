@@ -48,51 +48,68 @@ const editDevice = (
 // Models compare the way the Go side matches them.
 const sameModel = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
 
+/** What the screen knew when an edit was made, handed back once it's sent. */
+interface PlayTag {
+  /** The light read off. */
+  wasOff: boolean;
+  /** powerTaps at the time: a tap on the power button since outranks it. */
+  powerTaps: number;
+}
+
 /** Sends a device's effect to it, one send at a time so they land in order. A
  *  pick goes at once; a drag goes out every PLAY_EVERY_MS, the value it ends
- *  on always last. onPlayed runs after each send the light took. */
-function usePlay(onPlayed: (d: DeviceSettings) => void, onError: (err: string) => void) {
+ *  on always last. onPlayed runs after each send the light took, with the tag
+ *  of the edit sent. cancel drops a drag's send still waiting. */
+function usePlay(
+  onPlayed: (d: DeviceSettings, tag: PlayTag) => void,
+  onError: (err: string) => void,
+) {
   const line = useRef(Promise.resolve());
-  const pending = useRef<DeviceSettings | null>(null);
+  const pending = useRef<{ d: DeviceSettings; tag: PlayTag } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef({ onPlayed, onError });
   latest.current = { onPlayed, onError };
 
-  const send = useCallback((d: DeviceSettings) => {
+  const send = useCallback((d: DeviceSettings, tag: PlayTag) => {
     line.current = line.current.then(() =>
       phone.play(d).then(
         () => {
           latest.current.onError("");
-          latest.current.onPlayed(d);
+          latest.current.onPlayed(d, tag);
         },
-        (e) => latest.current.onError(`Playing failed: ${e}`),
+        (e) =>
+          latest.current.onError(`Playing failed: ${e instanceof Error ? e.message : String(e)}`),
       ),
     );
     return line.current;
   }, []);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const cancel = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    pending.current = null;
+  }, []);
 
-  return useCallback(
-    (d: DeviceSettings, now: boolean) => {
+  useEffect(() => cancel, [cancel]);
+
+  const play = useCallback(
+    (d: DeviceSettings, now: boolean, tag: PlayTag) => {
       if (now) {
-        // Supersedes whatever a drag still had waiting.
-        clearTimeout(timer.current);
-        timer.current = undefined;
-        pending.current = null;
-        return send(d);
+        cancel(); // supersedes whatever a drag still had waiting
+        return send(d, tag);
       }
-      pending.current = d;
+      pending.current = { d, tag };
       timer.current ??= setTimeout(() => {
         timer.current = undefined;
         const next = pending.current;
         pending.current = null;
-        if (next) void send(next);
+        if (next) void send(next.d, next.tag);
       }, PLAY_EVERY_MS);
       return line.current;
     },
-    [send],
+    [send, cancel],
   );
+  return { play, cancel };
 }
 
 export default function MobileApp() {
@@ -136,6 +153,9 @@ export default function MobileApp() {
   const lightsOn = power.on ?? true; // shown on until read
   const powerRef = useRef({ power, selectedIp });
   powerRef.current = { power, selectedIp };
+  // Counts taps on the power button, so a send that lands after one doesn't
+  // undo it.
+  const powerTaps = useRef(0);
   // Both reads bind :4002, so one after the other, never at once.
   const syncLights = useCallback(
     async (ip: string) => {
@@ -145,11 +165,13 @@ export default function MobileApp() {
     [brightness.syncFromDevice, power.syncFromDevice],
   );
 
-  // Picking something means "play this", so a light that reads off is switched
-  // on once it has been sent.
-  const play = usePlay((d) => {
+  // Picking something means "play this", so a light that read off when it was
+  // picked is switched on once it has been sent, unless the power button was
+  // tapped meanwhile: the last tap wins.
+  const { play, cancel: cancelPlay } = usePlay((d, tag) => {
     const cur = powerRef.current;
-    if (d.ip === cur.selectedIp && cur.power.on === false) cur.power.set(true);
+    if (tag.wasOff && tag.powerTaps === powerTaps.current && d.ip === cur.selectedIp)
+      cur.power.set(true);
   }, setPlayError);
 
   // A device new to the list starts from the defaults and is selected; one
@@ -252,7 +274,7 @@ export default function MobileApp() {
     setList(nextList);
     // A pick is saved at once; a drag through auto-save's usual pause.
     if (now) void autoSave.flush(nextList);
-    return play(next, now);
+    return play(next, now, { wasOff: power.on === false, powerTaps: powerTaps.current });
   };
 
   const onScenePick = async (scene: SceneConfig) => {
@@ -313,7 +335,13 @@ export default function MobileApp() {
               className="rounded-full"
               size="sm"
               variant={lightsOn ? "primary" : "outline"}
-              onPress={() => power.set(!lightsOn)}
+              onPress={() => {
+                // A drag's send still waiting would land after this and
+                // count as picking something.
+                powerTaps.current++;
+                cancelPlay();
+                power.set(!lightsOn);
+              }}
             >
               <PowerIcon weight="bold" />
             </Button>
