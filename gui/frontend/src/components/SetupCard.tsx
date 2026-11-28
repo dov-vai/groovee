@@ -328,7 +328,10 @@ export function SetupCard({
       >
         Your setup
       </SectionHeading>
-      <div className="grid grid-cols-[minmax(5.5rem,auto)_11rem_minmax(5.5rem,auto)] justify-center gap-1.5">
+      {/* The two sides share the width equally, whatever each holds, so the
+          screen stays in the middle; a side only grows past its half when its
+          pieces don't fit in it. */}
+      <div className="grid grid-cols-[1fr_11rem_1fr] gap-1.5">
         {/* The monitor: a screen in the theme's own accent, so it changes with
             the theme, showing the logo like a wallpaper, on a neck and foot so
             it reads as a monitor. */}
@@ -347,11 +350,18 @@ export function SetupCard({
           return (
             <div
               className={cx(
-                // Several devices sharing a side stack down it, so the side
-                // columns (and the card) don't widen; above and below they sit
-                // in a row, wrapping at the screen's width.
-                "flex items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
-                isHorizontal(side) ? "flex-wrap" : "flex-col",
+                // Several devices sharing a side sit side by side, the first
+                // nearest the screen: the left slot runs outwards to the
+                // left. Never stacked or wrapped there, so every piece stays
+                // level with the screen and with the other side's; the card
+                // grows wider instead. Above and below, a row that wraps at
+                // the screen's width.
+                "flex items-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
+                side === "left"
+                  ? "flex-row-reverse justify-start pr-3"
+                  : side === "right"
+                    ? "justify-start pl-3"
+                    : "flex-wrap justify-center",
                 empty ? "h-8" : "min-h-12",
                 area,
                 drag !== null && "border-border",
