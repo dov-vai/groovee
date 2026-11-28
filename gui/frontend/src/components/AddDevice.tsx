@@ -8,6 +8,10 @@ import { CollapsibleSection, SectionHeading } from "./ui";
 // The + Add button of the Your setup card: what is on this network, each found
 // device with a + that adds it to the setup, and the typed address for when a
 // scan can't see the device.
+//
+// Opening it looks again: what the network had when the window opened is out
+// of date by then (a device just removed from the setup, one switched on since).
+// The last results stay listed while the scan runs.
 
 export function AddDevice({
   addedIps,
@@ -21,8 +25,12 @@ export function AddDevice({
   onRescan: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const openChanged = (next: boolean) => {
+    setOpen(next);
+    if (next && !discovery.scanning) onRescan();
+  };
   return (
-    <Popover isOpen={open} onOpenChange={setOpen}>
+    <Popover isOpen={open} onOpenChange={openChanged}>
       <Popover.Trigger>
         <Button size="sm" variant="outline">
           <PlusIcon /> Add
