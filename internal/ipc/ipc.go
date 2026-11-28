@@ -22,20 +22,22 @@ import (
 
 // Message types.
 const (
-	// TypeBrightness: from a GUI, set the device's brightness; from the
-	// daemon, the device's brightness has changed (whoever changed it).
+	// TypeBrightness: from a GUI, set one device's brightness; from the
+	// daemon, that device's brightness has changed (whoever changed it).
 	TypeBrightness = "brightness"
-	// TypeBlink: from a GUI, flash these segments so the person can see which
-	// physical piece they are.
+	// TypeBlink: from a GUI, flash these segments of one device so the person
+	// can see which physical piece they are. With no segments, the whole
+	// device flashes.
 	TypeBlink = "blink"
-	// TypePower: from a GUI, switch the whole device on or off; from the
-	// daemon, the device was switched on or off.
+	// TypePower: from a GUI, switch one device on or off; from the daemon, that
+	// device was switched on or off.
 	TypePower = "power"
 )
 
 // Message is one line on the channel.
 type Message struct {
 	Type       string `json:"type"`
+	IP         string `json:"ip,omitempty"`         // the device this is about, for every type
 	Brightness int    `json:"brightness,omitempty"` // 1-100, TypeBrightness
 	Segments   []int  `json:"segments,omitempty"`   // TypeBlink
 	On         bool   `json:"on,omitempty"`         // TypePower

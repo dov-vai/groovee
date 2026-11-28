@@ -134,3 +134,26 @@ func TestListenReplacesStaleSocketOnly(t *testing.T) {
 	}
 	second.Close()
 }
+
+// Every message names the device it is about, so a window can tell which of
+// several devices a change belongs to.
+func TestMessageCarriesIP(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daemon.sock")
+	srv, err := Listen(path, func(Message) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	c, err := Dial(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	time.Sleep(100 * time.Millisecond)
+
+	srv.Broadcast(Message{Type: TypePower, IP: "192.168.1.247", On: true})
+	if got := receive(t, c.Messages()); got.IP != "192.168.1.247" || got.Type != TypePower || !got.On {
+		t.Errorf("client got %+v, want power on for 192.168.1.247", got)
+	}
+}
