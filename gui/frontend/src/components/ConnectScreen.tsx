@@ -12,20 +12,32 @@ export function ConnectScreen({
   discovery,
   onAdd,
   onRescan,
+  controller = "this window",
+  host = "this machine",
 }: {
   discovery: Discovery;
   onAdd: (ip: string, model: string) => void;
   onRescan: () => void;
+  /** What the lights are controlled from, as the text calls it. */
+  controller?: string;
+  /** What groovee runs on, as the text calls it. */
+  host?: string;
 }) {
   return (
     <Card className="p-5">
       <h2 className="text-base font-semibold">Add your lights</h2>
       <p className="mt-1 mb-4 text-sm leading-relaxed text-muted">
-        Add the Govee devices this window controls. They need LAN Control switched on in the Govee
-        app, and to be on the same network as this machine.
+        Add the Govee devices {controller} controls. They need LAN Control switched on in the Govee
+        app, and to be on the same network as {host}.
       </p>
 
-      <DeviceList {...discovery} addedIps={[]} className="flex flex-col gap-2" onAdd={onAdd} />
+      <DeviceList
+        {...discovery}
+        addedIps={[]}
+        className="flex flex-col gap-2"
+        host={host}
+        onAdd={onAdd}
+      />
 
       <div className="mt-4">
         <Button isPending={discovery.scanning} variant="outline" onPress={onRescan}>

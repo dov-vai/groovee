@@ -20,11 +20,14 @@ export function DeviceList({
   addedIps,
   onAdd,
   className,
+  host = "this machine",
 }: Discovery & {
   /** Addresses already in the setup. */
   addedIps: string[];
   onAdd: (ip: string, model: string) => void;
   className?: string;
+  /** What groovee runs on, as the hints call it. */
+  host?: string;
 }) {
   if (scanning && devices.length === 0) {
     return (
@@ -39,7 +42,7 @@ export function DeviceList({
       <p className="py-2 text-sm leading-relaxed text-muted">
         {error
           ? `Scan failed: ${error}`
-          : "Nothing answered. Turn on LAN Control in the Govee app, check this machine is on the same network, then scan again."}
+          : `Nothing answered. Turn on LAN Control in the Govee app, check ${host} is on the same network, then scan again.`}
       </p>
     );
   }

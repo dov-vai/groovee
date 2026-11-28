@@ -22,6 +22,7 @@ export function AddDevice({
   onAdd,
   onRescan,
   trigger,
+  host,
 }: {
   addedIps: string[];
   discovery: Discovery;
@@ -29,6 +30,8 @@ export function AddDevice({
   onRescan: () => void;
   /** What opens it, in place of the + Add button: a pressable element. */
   trigger?: ReactNode;
+  /** What groovee runs on, as the hints call it ("this machine" by default). */
+  host?: string;
 }) {
   const [open, setOpen] = useState(false);
   const openChanged = (next: boolean) => {
@@ -61,6 +64,7 @@ export function AddDevice({
             {...discovery}
             addedIps={addedIps}
             className="flex max-h-56 flex-col gap-1.5 overflow-y-auto"
+            host={host}
             onAdd={onAdd}
           />
 

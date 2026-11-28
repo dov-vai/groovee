@@ -310,7 +310,13 @@ export default function MobileApp() {
           </div>
         )
       ) : !selected ? (
-        <ConnectScreen discovery={discovery} onAdd={addDevice} onRescan={onRescan} />
+        <ConnectScreen
+          controller="this phone"
+          discovery={discovery}
+          host="this phone"
+          onAdd={addDevice}
+          onRescan={onRescan}
+        />
       ) : (
         <>
           <DeviceChips

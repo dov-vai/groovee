@@ -89,6 +89,7 @@ export function DeviceChips({
         <AddDevice
           addedIps={devices.map((d) => d.ip)}
           discovery={discovery}
+          host="this phone"
           trigger={
             <Button
               isIconOnly
@@ -134,8 +135,8 @@ function Chip({
 
   return (
     <div className="relative shrink-0" ref={spot}>
+      {/* Named by its text, so the on/off and what's playing are read out too. */}
       <button
-        aria-label={name}
         aria-pressed={isSelected}
         className={cx(
           "flex min-w-[7.5rem] flex-col items-start rounded-xl border-[1.5px] bg-surface-secondary py-2 pr-6 pl-2.5 text-left outline-none transition-colors select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-accent",
@@ -185,6 +186,7 @@ function Chip({
             <DeviceActions
               device={device}
               productName={product?.name}
+              removeLabel="Remove"
               onBlink={() => blinkDevice(device.ip, device.model, device.layout)}
               onChangeAddress={onChangeAddress}
               onRemove={() => {

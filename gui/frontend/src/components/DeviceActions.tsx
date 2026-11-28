@@ -23,6 +23,7 @@ export function DeviceActions({
   onRename,
   onChangeAddress,
   onRemove,
+  removeLabel = "Remove from setup",
 }: {
   device: DeviceSettings;
   /** Off when the menu already blinks the device another way (its one piece). */
@@ -34,6 +35,8 @@ export function DeviceActions({
   onRename: (name: string) => void;
   onChangeAddress: (to: DeviceAddress) => void;
   onRemove: () => void;
+  /** The remove entry's text, for where there's no setup to remove it from. */
+  removeLabel?: string;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const blink = useBlink(onBlink);
@@ -82,7 +85,7 @@ export function DeviceActions({
       <Action onPress={() => setPanel("rename")}>Rename…</Action>
       <Action onPress={() => setPanel("address")}>Change address…</Action>
       <Action isDanger onPress={onRemove}>
-        Remove from setup
+        {removeLabel}
       </Action>
     </div>
   );
