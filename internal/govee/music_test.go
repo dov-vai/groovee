@@ -127,3 +127,21 @@ func TestParseHex(t *testing.T) {
 		}
 	}
 }
+
+// The table lamp's music modes take a color list too, ended by a flag byte of
+// their own; these frames played Rhythm in red and blue on a real H6022
+// (2026-11-28).
+func TestMusicLampRhythm(t *testing.T) {
+	var rhythm MusicPreset
+	for _, p := range FeaturesFor("H6022").MusicPresets {
+		if p.Name == "rhythm" {
+			rhythm = p
+		}
+	}
+	got := musicFrames(MusicEffect{Preset: rhythm, Sensitivity: 0x63, Colors: []RGB{red, blue}})
+	checkFrames(t, got, frames(
+		[]byte{0xa3, 0x00, 0x01, 0x02, 0x41, 0x38, 0x02, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0x01},
+		[]byte{0xa3, 0xff},
+		[]byte{0x33, 0x05, 0x13, 0x38, 0x63},
+	))
+}

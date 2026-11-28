@@ -41,8 +41,8 @@ func TestMusicEffectMergesPieces(t *testing.T) {
 	}
 }
 
-// A model whose music modes aren't known gets an error, not another model's
-// packets.
+// A music mode the model doesn't have (Vivid is the bars', not the lamp's)
+// gets an error, not another model's packets.
 func TestMusicNeedsSupport(t *testing.T) {
 	if _, err := musicEffect(musicCfg("H6022")); err == nil {
 		t.Error("music on the H6022 built an effect, want an error")

@@ -7,7 +7,7 @@ package govee
 //
 // with one frame per color when pieces get colors of their own, or, for the
 // presets that cycle a color list, the list as a3 lines (41 <preset> <n>
-// RGB×n 00) followed by just 33 05 13 <preset> <sensitivity>.
+// RGB×n <flag>) followed by just 33 05 13 <preset> <sensitivity>.
 
 // MusicPreset is one of a model's music modes.
 type MusicPreset struct {
@@ -19,6 +19,9 @@ type MusicPreset struct {
 	ColorList bool `json:"colorList"`
 	// Style presets take a Dynamic/Soft style byte (Rhythm).
 	Style bool `json:"style"`
+	// ListFlag is the byte that ends a color list: 00 on the H6046, a
+	// per-mode value on the H6022 (from dvdavd/govee-lan-ha's captures).
+	ListFlag byte `json:"-"`
 }
 
 // PieceColor is a fixed color for the pieces in Mask (their PowerBits).
@@ -50,7 +53,7 @@ func musicFrames(e MusicEffect) [][]byte {
 		for _, c := range colors {
 			data = append(data, c.R, c.G, c.B)
 		}
-		data = append(data, 0x00)
+		data = append(data, p.ListFlag)
 		return append(listFrames(data), finishFrame([]byte{0x33, 0x05, 0x13, p.ID, sens}))
 	}
 

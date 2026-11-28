@@ -65,6 +65,28 @@ func KnownDIYStyle(name string) bool {
 	return false
 }
 
+// The H6022's Bluetooth traffic is encrypted, so its packets can't be read
+// from the Govee app; its music modes come from dvdavd/govee-lan-ha (MIT,
+// const.py MUSIC_MODES and api.py _music_mode_packets), and its color lists
+// were confirmed over the LAN on a real lamp (2026-11-28).
+func init() {
+	lampMode := func(name, label string, id, flag byte) MusicPreset {
+		return MusicPreset{Name: name, Label: label, ID: id, ColorList: true, ListFlag: flag}
+	}
+	features["H6022"] = Features{
+		MusicPresets: []MusicPreset{
+			lampMode("hopping", "Hopping", 0x33, 0x19),
+			lampMode("rhythm", "Rhythm", 0x38, 0x01),
+			lampMode("energic", "Energic", 0x39, 0x01),
+			lampMode("spectrum", "Spectrum", 0x54, 0x01),
+			lampMode("colorPainting", "Color Painting", 0x55, 0x01),
+			lampMode("lightWaves", "Light Waves", 0x63, 0x01),
+			lampMode("dandelion", "Dandelion", 0x64, 0x01),
+			lampMode("meteorShower", "Meteor Shower", 0x65, 0x00),
+		},
+	}
+}
+
 // FeaturesFor returns what model plays by itself.
 func FeaturesFor(model string) Features {
 	return features[normalizeModel(model)]

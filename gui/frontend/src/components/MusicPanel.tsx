@@ -1,12 +1,19 @@
 import {
+  ChartBarIcon,
   FlameIcon,
+  FlowerIcon,
   HeartbeatIcon,
   LightningIcon,
   MetronomeIcon,
+  MusicNotesIcon,
+  PaintBrushIcon,
+  RabbitIcon,
   RainbowIcon,
+  ShootingStarIcon,
   SparkleIcon,
   StarFourIcon,
   VibrateIcon,
+  WaveSineIcon,
 } from "@phosphor-icons/react";
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import type { ReactNode } from "react";
@@ -27,6 +34,14 @@ const ICONS: Record<string, ReactNode> = {
   torch: <FlameIcon />,
   rainbowCircle: <RainbowIcon />,
   shiny: <StarFourIcon />,
+  // Table lamp
+  hopping: <RabbitIcon />,
+  energic: <LightningIcon />,
+  spectrum: <ChartBarIcon />,
+  colorPainting: <PaintBrushIcon />,
+  lightWaves: <WaveSineIcon />,
+  dandelion: <FlowerIcon />,
+  meteorShower: <ShootingStarIcon />,
 };
 
 export function MusicPanel({
@@ -44,6 +59,11 @@ export function MusicPanel({
   onChange: (patch: Partial<MusicConfig>, playNow?: boolean) => void;
 }) {
   const preset = presets.find((p) => p.name === music.preset) ?? presets[0];
+  // The saved mode may be another model's (switching between the bars and the
+  // lamp): any edit here then saves the mode shown, so the device gets one it
+  // has rather than an error.
+  const change = (patch: Partial<MusicConfig>, playNow?: boolean) =>
+    onChange(music.preset === preset.name ? patch : { preset: preset.name, ...patch }, playNow);
   return (
     <div className="flex flex-col gap-1">
       <ToggleButtonGroup
@@ -57,7 +77,7 @@ export function MusicPanel({
         size="sm"
         onSelectionChange={(keys) => {
           const [k] = keys;
-          onChange({ preset: String(k ?? preset.name) }, true);
+          change({ preset: String(k ?? preset.name) }, true);
         }}
       >
         {presets.map((p) => (
@@ -69,7 +89,7 @@ export function MusicPanel({
             key={p.name}
           >
             <span className="grid size-12 place-items-center rounded-2xl bg-default text-xl transition-colors group-hover:bg-default-hover group-data-[selected=true]:bg-accent group-data-[selected=true]:text-accent-foreground">
-              {ICONS[p.name]}
+              {ICONS[p.name] ?? <MusicNotesIcon />}
             </span>
             <span className="text-center text-xs leading-tight whitespace-normal text-muted group-data-[selected=true]:text-foreground">
               {p.label}
@@ -84,17 +104,17 @@ export function MusicPanel({
         min={0}
         step={1}
         value={music.sensitivity}
-        onChange={(sensitivity) => onChange({ sensitivity })}
+        onChange={(sensitivity) => change({ sensitivity })}
       />
 
       {preset.style && (
-        <SwitchRow checked={music.soft} label="Soft" onChange={(soft) => onChange({ soft })} />
+        <SwitchRow checked={music.soft} label="Soft" onChange={(soft) => change({ soft })} />
       )}
 
       {preset.colorList ? (
         <>
           <SectionHeading>Colors</SectionHeading>
-          <ColorList colors={music.colors} max={MAX_COLORS} onChange={(colors) => onChange({ colors })} />
+          <ColorList colors={music.colors} max={MAX_COLORS} onChange={(colors) => change({ colors })} />
         </>
       ) : (
         pieces.length > 0 && (
@@ -102,7 +122,7 @@ export function MusicPanel({
             <SwitchRow
               checked={!music.fixedColor}
               label="Auto color"
-              onChange={(auto) => onChange({ fixedColor: !auto })}
+              onChange={(auto) => change({ fixedColor: !auto })}
             />
             {music.fixedColor &&
               pieces.map(({ index, label }) => (
@@ -115,7 +135,7 @@ export function MusicPanel({
                         const pieceColors = [...music.pieceColors];
                         for (let i = 0; i <= index; i++) pieceColors[i] ??= "#ff0000";
                         pieceColors[index] = c;
-                        onChange({ pieceColors });
+                        change({ pieceColors });
                       }}
                     />
                   </div>
