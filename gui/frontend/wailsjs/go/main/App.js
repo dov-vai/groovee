@@ -6,12 +6,20 @@ export function AudioSources() {
   return window['go']['main']['App']['AudioSources']();
 }
 
+export function BlinkDevice(arg1, arg2, arg3) {
+  return window['go']['main']['App']['BlinkDevice'](arg1, arg2, arg3);
+}
+
 export function BlinkPiece(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['BlinkPiece'](arg1, arg2, arg3, arg4);
 }
 
 export function ClearRestoreToken() {
   return window['go']['main']['App']['ClearRestoreToken']();
+}
+
+export function DefaultDevice(arg1, arg2) {
+  return window['go']['main']['App']['DefaultDevice'](arg1, arg2);
 }
 
 export function Defaults() {

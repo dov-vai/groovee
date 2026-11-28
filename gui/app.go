@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -100,27 +101,42 @@ func (a *App) GetConfig() config.Config {
 
 // SaveConfig writes the config atomically; the daemon applies it.
 //
-// video.restoreToken is daemon-owned and refreshed on every screen-cast start,
-// so the value this form loaded may already be stale. Carry the on-disk one
-// through instead of writing ours back — deliberately forgetting the monitor
-// goes through ClearRestoreToken.
+// capture.restoreToken is daemon-owned and refreshed on every screen-cast
+// start, so the value this form loaded may already be stale. Carry the on-disk
+// one through instead of writing ours back — deliberately forgetting the
+// monitor goes through ClearRestoreToken.
 func (a *App) SaveConfig(cfg config.Config) error {
 	cur, curErr := config.Load()
 	if curErr == nil {
-		cfg.Video.RestoreToken = cur.Video.RestoreToken
+		cfg.Capture.RestoreToken = cur.Capture.RestoreToken
 	}
 	if err := config.Save(cfg); err != nil {
 		return err
 	}
 	// A piece switched on or off. The daemon sends that when it runs; without
-	// one, this window is the only thing that will.
+	// one, this window is the only thing that will. One device failing must
+	// not keep the others from being switched.
 	a.mu.Lock()
 	daemon := a.daemon
 	a.mu.Unlock()
-	if mask, ok := cfg.PieceMask(); ok && daemon == nil && cfg.Device.IP != "" {
-		if old, _ := cur.PieceMask(); curErr != nil || old != mask {
-			if err := setPieces(cfg, mask); err != nil {
-				return fmt.Errorf("switching pieces: %w", err)
+	var errs []error
+	if daemon == nil {
+		for _, dev := range cfg.Devices {
+			mask, ok := dev.PieceMask()
+			if !ok || dev.IP == "" {
+				continue
+			}
+			// A device new to the setup, or an unreadable saved file, has
+			// nothing to compare against.
+			if curErr == nil {
+				if old, ok := cur.Device(dev.IP); ok {
+					if oldMask, _ := old.PieceMask(); oldMask == mask {
+						continue
+					}
+				}
+			}
+			if err := setPieces(dev, mask); err != nil {
+				errs = append(errs, fmt.Errorf("switching pieces on %s: %w", dev.IP, err))
 			}
 		}
 	}
@@ -132,7 +148,7 @@ func (a *App) SaveConfig(cfg config.Config) error {
 			a.mu.Unlock()
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // ClearRestoreToken forgets the remembered monitor. The daemon sees the empty
@@ -143,10 +159,10 @@ func (a *App) ClearRestoreToken() error {
 	if err != nil {
 		return err
 	}
-	if cfg.Video.RestoreToken == "" {
+	if cfg.Capture.RestoreToken == "" {
 		return nil
 	}
-	cfg.Video.RestoreToken = ""
+	cfg.Capture.RestoreToken = ""
 	return config.Save(cfg)
 }
 
@@ -154,6 +170,12 @@ func (a *App) ClearRestoreToken() error {
 // known-good values from the same source of truth the daemon uses.
 func (a *App) Defaults() config.Config {
 	return config.Default()
+}
+
+// DefaultDevice returns the recommended setup for a device just added, so the
+// UI starts it from the same values the daemon would.
+func (a *App) DefaultDevice(ip, model string) config.DeviceConfig {
+	return config.DefaultDevice(ip, model)
 }
 
 // Discover scans the LAN and returns the devices found. Each carries both IP
@@ -241,9 +263,11 @@ func (a *App) SetPower(ip string, on bool) error {
 	}
 	// A power cycle switches every piece back on; put back the ones that
 	// were switched off.
-	if cfg, err := config.Load(); err == nil && on && cfg.Device.IP == ip {
-		if mask, ok := cfg.PieceMask(); ok {
-			return c.SetPieces(mask)
+	if cfg, err := config.Load(); err == nil && on {
+		if dev, ok := cfg.Device(ip); ok {
+			if mask, ok := dev.PieceMask(); ok {
+				return c.SetPieces(mask)
+			}
 		}
 	}
 	return nil
@@ -266,9 +290,9 @@ func (a *App) DeviceOn(ip string) (bool, error) {
 	return st.PowerOn, nil
 }
 
-// setPieces sends cfg's per-piece power mask to its device.
-func setPieces(cfg config.Config, mask byte) error {
-	c, err := govee.NewLANController(govee.Device{IP: cfg.Device.IP, Model: cfg.Device.Model},
+// setPieces sends dev's per-piece power mask to it.
+func setPieces(dev config.DeviceConfig, mask byte) error {
+	c, err := govee.NewLANController(govee.Device{IP: dev.IP, Model: dev.Model},
 		govee.WithListenPort(0))
 	if err != nil {
 		return err

@@ -14,6 +14,13 @@ import (
 // inside the running stream. The window works without a daemon, talking to the
 // device directly, and connects whenever one is running.
 
+// deviceValue is the payload of the brightness and power events: the value
+// says nothing without the device it belongs to.
+type deviceValue[T any] struct {
+	IP    string `json:"ip"`
+	Value T      `json:"value"`
+}
+
 // redial is how long to wait before trying the daemon's socket again.
 const redial = 2 * time.Second
 
@@ -28,9 +35,9 @@ func (a *App) connectDaemon(ctx context.Context) {
 			for m := range c.Messages() { // until the daemon goes away
 				switch m.Type {
 				case ipc.TypeBrightness:
-					wruntime.EventsEmit(ctx, "brightness-changed", m.Brightness)
+					wruntime.EventsEmit(ctx, "brightness-changed", deviceValue[int]{IP: m.IP, Value: m.Brightness})
 				case ipc.TypePower:
-					wruntime.EventsEmit(ctx, "power-changed", m.On)
+					wruntime.EventsEmit(ctx, "power-changed", deviceValue[bool]{IP: m.IP, Value: m.On})
 				}
 			}
 			a.mu.Lock()
@@ -56,8 +63,11 @@ func (a *App) viaDaemon(ip string, m ipc.Message) bool {
 	if c == nil {
 		return false
 	}
-	if cfg, err := config.Load(); err != nil || cfg.Device.IP != ip {
+	if cfg, err := config.Load(); err != nil {
+		return false
+	} else if _, ok := cfg.Device(ip); !ok {
 		return false
 	}
+	m.IP = ip // the daemon ignores messages that don't name a device
 	return c.Send(m) == nil
 }

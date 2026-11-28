@@ -8,9 +8,13 @@ import {scenes} from '../models';
 
 export function AudioSources():Promise<Array<audio.Source>>;
 
+export function BlinkDevice(arg1:string,arg2:string,arg3:config.LayoutConfig):Promise<void>;
+
 export function BlinkPiece(arg1:string,arg2:string,arg3:config.LayoutConfig,arg4:number):Promise<void>;
 
 export function ClearRestoreToken():Promise<void>;
+
+export function DefaultDevice(arg1:string,arg2:string):Promise<config.DeviceConfig>;
 
 export function Defaults():Promise<config.Config>;
 

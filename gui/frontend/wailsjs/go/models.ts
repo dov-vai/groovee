@@ -77,7 +77,6 @@ export namespace config {
 	}
 	export class Audio {
 	    fps: number;
-	    source: string;
 	    effect: string;
 	    bassBounce: BassBounce;
 	
@@ -88,7 +87,6 @@ export namespace config {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.fps = source["fps"];
-	        this.source = source["source"];
 	        this.effect = source["effect"];
 	        this.bassBounce = this.convertValues(source["bassBounce"], BassBounce);
 	    }
@@ -126,6 +124,20 @@ export namespace config {
 	    }
 	}
 	
+	export class Capture {
+	    restoreToken?: string;
+	    audioSource: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Capture(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.restoreToken = source["restoreToken"];
+	        this.audioSource = source["audioSource"];
+	    }
+	}
 	export class SegmentColor {
 	    color: string;
 	    kelvin: number;
@@ -171,6 +183,20 @@ export namespace config {
 		    }
 		    return a;
 		}
+	}
+	export class Session {
+	    onLock: string;
+	    onExit: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Session(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.onLock = source["onLock"];
+	        this.onExit = source["onExit"];
+	    }
 	}
 	export class DIY {
 	    effects: string[];
@@ -226,6 +252,28 @@ export namespace config {
 	        this.param = source["param"];
 	    }
 	}
+	export class Video {
+	    fps: number;
+	    edgeFrac: number;
+	    smoothing: number;
+	    fadeOut: number;
+	    saturation: number;
+	    gammaCorrect: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Video(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.fps = source["fps"];
+	        this.edgeFrac = source["edgeFrac"];
+	        this.smoothing = source["smoothing"];
+	        this.fadeOut = source["fadeOut"];
+	        this.saturation = source["saturation"];
+	        this.gammaCorrect = source["gammaCorrect"];
+	    }
+	}
 	export class LayoutConfig {
 	    segments: number;
 	    bars: BarConfig[];
@@ -258,44 +306,6 @@ export namespace config {
 		    return a;
 		}
 	}
-	export class Session {
-	    onLock: string;
-	    onExit: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new Session(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.onLock = source["onLock"];
-	        this.onExit = source["onExit"];
-	    }
-	}
-	export class Video {
-	    fps: number;
-	    edgeFrac: number;
-	    smoothing: number;
-	    fadeOut: number;
-	    saturation: number;
-	    gammaCorrect: boolean;
-	    restoreToken?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new Video(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.fps = source["fps"];
-	        this.edgeFrac = source["edgeFrac"];
-	        this.smoothing = source["smoothing"];
-	        this.fadeOut = source["fadeOut"];
-	        this.saturation = source["saturation"];
-	        this.gammaCorrect = source["gammaCorrect"];
-	        this.restoreToken = source["restoreToken"];
-	    }
-	}
 	export class Placement {
 	    side: string;
 	    lying: boolean;
@@ -314,20 +324,40 @@ export namespace config {
 	        this.off = source["off"];
 	    }
 	}
-	export class Device {
+	export class DeviceConfig {
 	    ip: string;
 	    model: string;
+	    name?: string;
 	    placement?: Placement[];
+	    layout?: LayoutConfig;
+	    mode: string;
+	    deviceMode?: string;
+	    video: Video;
+	    audio: Audio;
+	    scene?: Scene;
+	    music: Music;
+	    color: Color;
+	    diy: DIY;
 	
 	    static createFrom(source: any = {}) {
-	        return new Device(source);
+	        return new DeviceConfig(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ip = source["ip"];
 	        this.model = source["model"];
+	        this.name = source["name"];
 	        this.placement = this.convertValues(source["placement"], Placement);
+	        this.layout = this.convertValues(source["layout"], LayoutConfig);
+	        this.mode = source["mode"];
+	        this.deviceMode = source["deviceMode"];
+	        this.video = this.convertValues(source["video"], Video);
+	        this.audio = this.convertValues(source["audio"], Audio);
+	        this.scene = this.convertValues(source["scene"], Scene);
+	        this.music = this.convertValues(source["music"], Music);
+	        this.color = this.convertValues(source["color"], Color);
+	        this.diy = this.convertValues(source["diy"], DIY);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -349,17 +379,9 @@ export namespace config {
 		}
 	}
 	export class Config {
-	    device: Device;
-	    mode: string;
-	    deviceMode?: string;
-	    video: Video;
-	    audio: Audio;
+	    devices: DeviceConfig[];
 	    session: Session;
-	    layout?: LayoutConfig;
-	    scene?: Scene;
-	    music: Music;
-	    color: Color;
-	    diy: DIY;
+	    capture: Capture;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -367,17 +389,9 @@ export namespace config {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.device = this.convertValues(source["device"], Device);
-	        this.mode = source["mode"];
-	        this.deviceMode = source["deviceMode"];
-	        this.video = this.convertValues(source["video"], Video);
-	        this.audio = this.convertValues(source["audio"], Audio);
+	        this.devices = this.convertValues(source["devices"], DeviceConfig);
 	        this.session = this.convertValues(source["session"], Session);
-	        this.layout = this.convertValues(source["layout"], LayoutConfig);
-	        this.scene = this.convertValues(source["scene"], Scene);
-	        this.music = this.convertValues(source["music"], Music);
-	        this.color = this.convertValues(source["color"], Color);
-	        this.diy = this.convertValues(source["diy"], DIY);
+	        this.capture = this.convertValues(source["capture"], Capture);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

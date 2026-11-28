@@ -61,6 +61,27 @@ func (a *App) BlinkPiece(ip, model string, layout *config.LayoutConfig, piece in
 	if a.viaDaemon(ip, ipc.Message{Type: ipc.TypeBlink, Segments: segs}) {
 		return nil
 	}
+	return blinkDirect(ip, model, l, segs)
+}
+
+// BlinkDevice flashes the whole device, every segment of its layout, so you can
+// tell which one it is among several.
+func (a *App) BlinkDevice(ip, model string, layout *config.LayoutConfig) error {
+	l, _ := devicePieces(model, layout)
+	// No segments means the whole device, to the daemon.
+	if a.viaDaemon(ip, ipc.Message{Type: ipc.TypeBlink}) {
+		return nil
+	}
+	segs := make([]int, l.Segments)
+	for i := range segs {
+		segs[i] = i
+	}
+	return blinkDirect(ip, model, l, segs)
+}
+
+// blinkDirect flashes segs on the device itself, for when no daemon is
+// streaming to it.
+func blinkDirect(ip, model string, l govee.Layout, segs []int) error {
 	c, err := govee.NewLANController(govee.Device{IP: ip, Model: model},
 		govee.WithListenPort(0), govee.WithLayout(l))
 	if err != nil {
