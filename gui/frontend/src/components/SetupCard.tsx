@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DotsThreeVerticalIcon } from "@phosphor-icons/react";
 import { Card, Popover, Separator } from "@heroui/react";
 import {
@@ -525,12 +525,9 @@ function DeviceLabel({
         <ModeLabel device={device} isOn={isOn} />
       </button>
       <MenuButton isOpen={isOpen} label={`${name} menu`} onPress={onMenu} />
-      <Popover isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <Popover.Content placement="bottom" triggerRef={spot}>
-          <Popover.Arrow />
-          <MenuDialog>{children}</MenuDialog>
-        </Popover.Content>
-      </Popover>
+      <MenuPopover anchor={spot} isOpen={isOpen} placement="bottom" onClose={onClose}>
+        {children}
+      </MenuPopover>
     </div>
   );
 }
@@ -555,13 +552,66 @@ function PieceFace({
   );
 }
 
-/** A menu's contents, scrolling inside the popover's box. React Aria clamps
- *  the popover (the outer element) to the room the window has, writing its
- *  max-height inline; the dialog takes that same limit and scrolls, so a long
- *  menu (the address form open) never spills past the box or off the window. */
-const MenuDialog = ({ children }: { children: ReactNode }) => (
-  <Popover.Dialog className="max-h-[inherit] overflow-y-auto p-3">{children}</Popover.Dialog>
-);
+/** A menu opened from the drawing, beside what it's anchored to.
+ *
+ *  Non-modal: a modal popover lays a full-window underlay over the page and
+ *  stops the press outside it, so the click that closed the menu was all that
+ *  click did (a press on the power switch only closed the menu). This one lets
+ *  the press through: it closes the menu and reaches what it lands on, another
+ *  piece's ⋮ included. React Aria doesn't close a non-modal popover on a press
+ *  outside, only on focus leaving it, Escape, or the page scrolling, so
+ *  usePressOutside adds that.
+ *
+ *  React Aria clamps the popover (the outer element) to the room the window
+ *  has, writing its max-height inline; the dialog takes that same limit and
+ *  scrolls, so a long menu (the address form open) never spills past the box or
+ *  off the window. */
+function MenuPopover({
+  anchor,
+  isOpen,
+  placement,
+  onClose,
+  children,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  isOpen: boolean;
+  placement: (typeof MENU_PLACEMENT)[Side];
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const menu = useRef<HTMLElement>(null);
+  usePressOutside(isOpen, [menu, anchor], onClose);
+  return (
+    <Popover isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <Popover.Content isNonModal placement={placement} ref={menu} triggerRef={anchor}>
+        <Popover.Arrow />
+        <Popover.Dialog className="max-h-[inherit] overflow-y-auto p-3">{children}</Popover.Dialog>
+      </Popover.Content>
+    </Popover>
+  );
+}
+
+/** Calls onPress when a press starts outside every one of the elements, while
+ *  active. It only listens: the press goes on to whatever it landed on. */
+function usePressOutside(
+  active: boolean,
+  inside: RefObject<HTMLElement | null>[],
+  onPress: () => void,
+) {
+  // Read when a press comes, so a re-render doesn't re-add the listener.
+  const latest = useRef({ inside, onPress });
+  latest.current = { inside, onPress };
+  useEffect(() => {
+    if (!active) return;
+    const down = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (latest.current.inside.some((r) => r.current?.contains(target))) return;
+      latest.current.onPress();
+    };
+    document.addEventListener("pointerdown", down, true);
+    return () => document.removeEventListener("pointerdown", down, true);
+  }, [active]);
+}
 
 /** The ⋮ that opens a menu from the drawing: small, on the top-right corner of
  *  what it belongs to (whose wrapper is relative) so it hangs off the edge
@@ -656,12 +706,9 @@ function PlacedPiece({
         <MenuButton isOpen={isOpen} label={menuLabel} onPress={onMenu} />
       </div>
       {tag}
-      <Popover isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <Popover.Content placement={menuPlacement} triggerRef={spot}>
-          <Popover.Arrow />
-          <MenuDialog>{children}</MenuDialog>
-        </Popover.Content>
-      </Popover>
+      <MenuPopover anchor={spot} isOpen={isOpen} placement={menuPlacement} onClose={onClose}>
+        {children}
+      </MenuPopover>
     </div>
   );
 }
