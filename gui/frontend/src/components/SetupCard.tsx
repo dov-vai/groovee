@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { DotsThreeVerticalIcon } from "@phosphor-icons/react";
 import { Card, Popover } from "@heroui/react";
 import {
   blinkDevice,
@@ -28,13 +29,13 @@ import { InfoTip, PlayingDot, SectionHeading, cx } from "./ui";
 
 // Where the lights are: a small drawing of the screen with every piece of every
 // device in the setup on the side it physically sits. Drag a piece to another
-// side, or click it to pick its device (the one the rest of the window edits)
-// and open its settings, which also hold what can be done to the device itself.
-// Video samples the screen by this; reversing a piece also turns its audio fill
-// around.
+// side; click it to pick its device (the one the rest of the window edits);
+// right-click it, or use the ⋮ under it, for its settings, which also hold what
+// can be done to the device itself. Video samples the screen by this;
+// reversing a piece also turns its audio fill around.
 //
-// Each device's mode is written under its first piece, so every light can be
-// read without picking it.
+// Every piece says what its device is doing, so every light can be read
+// without picking it.
 //
 // Dragging is done with plain pointer events, not the browser's drag and drop:
 // WebKitGTK never sends the release after a native drop, so the next click in
@@ -175,7 +176,7 @@ export function SetupCard({
   // starting, the slot under the pointer changing, and the drop.
   const ghost = useRef<HTMLDivElement>(null);
   const pointer = useRef({ x: 0, y: 0 });
-  // Set when a drag ends, so the release doesn't also open the piece's menu.
+  // Set when a drag ends, so the release doesn't also count as a click.
   const justDragged = useRef(false);
   // Which piece's menu is open, by Placed key. It lives here, not in the piece,
   // because choosing another Side moves the piece into another slot, which
@@ -268,8 +269,8 @@ export function SetupCard({
         action={
           <div className="flex items-center gap-2">
             <InfoTip>
-              Drag a light to the side of the screen it sits on. Click it to pick its device and
-              for its settings.
+              Drag a light to the side of the screen it sits on. Click it to pick its device;
+              right-click it, or use ⋮, for its settings.
             </InfoTip>
             <AddDevice
               addedIps={devices.map((d) => d.ip)}
@@ -317,23 +318,34 @@ export function SetupCard({
                 const own = setup.find((s) => s.device.ip === device.ip)!;
                 const isOn = powers[device.ip] !== false;
                 const deviceName = device.name || product?.name || device.model;
+                const openMenu = () => {
+                  onSelect(device.ip);
+                  setOpenKey(item.key);
+                };
                 return (
-                  <PieceButton
+                  <PlacedPiece
                     isDragged={drag?.key === item.key}
                     isOpen={openKey === item.key}
                     isSelected={markSelected && device.ip === selectedIp}
                     key={item.key}
-                    label={`${deviceName}: ${piece.name} settings`}
-                    mode={index === 0 && <ModeLabel device={device} isOn={isOn} />}
+                    label={`${deviceName}: ${piece.name}`}
                     model={device.model}
                     piece={piece}
                     placement={placement}
                     product={product}
-                    onOpenChange={(open) => {
-                      if (open && justDragged.current) return;
-                      if (open) onSelect(device.ip);
-                      setOpenKey((cur) => (open ? item.key : cur === item.key ? null : cur));
-                    }}
+                    tag={
+                      <span className="flex items-center gap-0.5">
+                        <ModeLabel device={device} isOn={isOn} />
+                        <MenuButton
+                          isOpen={openKey === item.key}
+                          label={`${deviceName}: ${piece.name} menu`}
+                          onPress={openMenu}
+                        />
+                      </span>
+                    }
+                    onClick={() => !justDragged.current && onSelect(device.ip)}
+                    onContextMenu={openMenu}
+                    onClose={() => setOpenKey((cur) => (cur === item.key ? null : cur))}
                     onPointerDown={(e) => startPress(item, e)}
                   >
                     <PieceMenu
@@ -360,7 +372,7 @@ export function SetupCard({
                         onRename={(name) => onRename(device.ip, name)}
                       />
                     </PieceMenu>
-                  </PieceButton>
+                  </PlacedPiece>
                 );
               })}
             </div>
@@ -403,46 +415,68 @@ function ModeLabel({ device, isOn }: { device: DeviceSettings; isOn: boolean }) 
   );
 }
 
-// A piece's picture with its name under it, and its device's mode under that
-// when it's the device's first piece.
+// A piece's picture with its name under it.
 function PieceFace({
   model,
   product,
   piece,
   placement,
-  mode,
 }: {
   model: string;
   product: Product | undefined;
   piece: PieceInfo;
   placement: Placement;
-  mode?: ReactNode;
 }) {
   return (
     <span className="flex flex-col items-center gap-1.5">
       <PiecePicture model={model} piece={piece} placement={placement} product={product} />
-      <span className="flex flex-col items-center gap-0.5">
-        <span className="text-[0.6875rem] whitespace-nowrap text-muted">{piece.name}</span>
-        {mode}
-      </span>
+      <span className="text-[0.6875rem] whitespace-nowrap text-muted">{piece.name}</span>
     </span>
   );
 }
 
-// A placed piece: a button that opens its menu, and the handle a drag starts
-// from. The selected device's pieces wear the accent ring selected controls
-// wear elsewhere.
-function PieceButton({
+/** The ⋮ that opens a menu from the drawing: small, to fit beside a label,
+ *  and a real button, so the menu can be reached without a mouse. */
+function MenuButton({
+  label,
+  isOpen,
+  onPress,
+}: {
+  label: string;
+  isOpen: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <button
+      aria-expanded={isOpen}
+      aria-haspopup="dialog"
+      aria-label={label}
+      className="grid size-5 shrink-0 place-items-center rounded text-muted outline-none transition-colors hover:bg-default hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"
+      type="button"
+      onClick={onPress}
+    >
+      <DotsThreeVerticalIcon weight="bold" />
+    </button>
+  );
+}
+
+// A placed piece: a button that picks its device and the handle a drag starts
+// from, with what sits under it (tag) and its menu, which opens beside the
+// whole spot. The selected device's pieces wear the accent ring selected
+// controls wear elsewhere.
+function PlacedPiece({
   label,
   model,
   product,
   piece,
   placement,
-  mode,
+  tag,
   isDragged,
   isSelected,
   isOpen,
-  onOpenChange,
+  onClick,
+  onContextMenu,
+  onClose,
   onPointerDown,
   children,
 }: {
@@ -451,37 +485,44 @@ function PieceButton({
   product: Product | undefined;
   piece: PieceInfo;
   placement: Placement;
-  mode: ReactNode;
+  tag: ReactNode;
   isDragged: boolean;
   isSelected: boolean;
   isOpen: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClick: () => void;
+  onContextMenu: () => void;
+  onClose: () => void;
   onPointerDown: (e: React.PointerEvent) => void;
   children: ReactNode;
 }) {
+  const spot = useRef<HTMLDivElement>(null);
   return (
-    <Popover isOpen={isOpen} onOpenChange={onOpenChange}>
-      <Popover.Trigger
+    <div className="flex flex-col items-center gap-0.5" ref={spot}>
+      <button
         aria-label={label}
+        aria-pressed={isSelected}
         className={cx(
           "cursor-grab touch-none rounded-lg px-1.5 py-1 outline-none select-none transition-colors hover:bg-default focus-visible:ring-2 focus-visible:ring-accent",
           isSelected && "bg-accent/10 ring-1 ring-accent",
           isDragged && "opacity-40",
         )}
+        type="button"
+        onClick={onClick}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onContextMenu();
+        }}
         onPointerDown={onPointerDown}
       >
-        <PieceFace
-          mode={mode}
-          model={model}
-          piece={piece}
-          placement={placement}
-          product={product}
-        />
-      </Popover.Trigger>
-      <Popover.Content placement="bottom">
-        <Popover.Arrow />
-        <Popover.Dialog className="p-3">{children}</Popover.Dialog>
-      </Popover.Content>
-    </Popover>
+        <PieceFace model={model} piece={piece} placement={placement} product={product} />
+      </button>
+      {tag}
+      <Popover isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
+        <Popover.Content placement="bottom" triggerRef={spot}>
+          <Popover.Arrow />
+          <Popover.Dialog className="p-3">{children}</Popover.Dialog>
+        </Popover.Content>
+      </Popover>
+    </div>
   );
 }
