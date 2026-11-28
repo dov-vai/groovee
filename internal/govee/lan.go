@@ -173,8 +173,38 @@ func (c *LANController) EndStream() error {
 
 // SetSegments pushes one frame of per-segment colors. The frame is resized to
 // SegmentCount by cycling samples, so callers may pass any length.
+//
+// A device that takes short frames as rings (the Table Lamp 2) gets one color
+// per row instead whenever each row of the frame is a single color, as in
+// edge glow and the audio effects: it shows 132 colors a frame late, and a
+// color per ring much sooner.
 func (c *LANController) SetSegments(frame []RGB) error {
-	return c.sendRazer(razerSegmentFrame(fitColors(frame, c.segments), c.gradient))
+	colors := fitColors(frame, c.segments)
+	if rings, ok := ringColors(c.device.Model, colors); ok {
+		colors = rings
+	}
+	return c.sendRazer(razerSegmentFrame(colors, c.gradient))
+}
+
+// ringColors returns colors as one color per row, bottom to top, when model
+// takes short frames as rings and every row of colors (indexed by segment) is
+// a single color.
+func ringColors(model string, colors []RGB) ([]RGB, bool) {
+	p, ok := catalog[normalizeModel(model)]
+	if !ok || !p.ringFrames || len(colors) != p.layout.Segments {
+		return nil, false
+	}
+	l := p.layout
+	rings := make([]RGB, l.Rows())
+	for r := range rings {
+		rings[r] = colors[l.At(0, r)]
+		for col := 1; col < l.Cols(); col++ {
+			if colors[l.At(col, r)] != rings[r] {
+				return nil, false
+			}
+		}
+	}
+	return rings, true
 }
 
 // sendRazer base64-encodes a razer packet and sends it as a razer command.

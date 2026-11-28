@@ -44,6 +44,11 @@ type profile struct {
 	// dark for a moment, so it takes one only at the start (see
 	// LANController.ReassertsStream).
 	beginRestarts bool
+
+	// ringFrames: the device spreads a frame of fewer colors than segments
+	// over its rows as rings, bottom to top, and draws that far faster than a
+	// color per segment (see LANController.SetSegments).
+	ringFrames bool
 }
 
 // Govee's picture of each model, on its image host. The file names carry a
@@ -90,6 +95,10 @@ var catalog = map[string]profile{
 		// Re-sent once a second, the handshake made it blink once a second;
 		// one frame a second alone kept it streaming (2026-11-28).
 		beginRestarts: true,
+		// 132 colors a frame ran visibly behind the bars, at 30 frames a second
+		// or 15; 12 a frame came close (2026-11-28). Other projects stream
+		// Govee lamps 7-14 colors a frame for the same reason.
+		ringFrames: true,
 	},
 
 	"H612F": strip(12, Product{"3m RGBIC+W Strip Light", KindStrip, imageH612F}),

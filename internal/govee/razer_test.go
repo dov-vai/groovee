@@ -68,3 +68,32 @@ func TestParseStreamState(t *testing.T) {
 		}
 	}
 }
+
+// The lamp gets a color per ring when each row is one color, and every
+// segment's color otherwise.
+func TestRingColors(t *testing.T) {
+	l := LayoutFor("H6022", 0)
+	frame := make([]RGB, l.Segments)
+	for r := range l.Rows() {
+		for col := range l.Cols() {
+			frame[l.At(col, r)] = RGB{R: uint8(r)}
+		}
+	}
+	rings, ok := ringColors("H6022", frame)
+	if !ok || len(rings) != 11 {
+		t.Fatalf("got %d rings, ok %v; want 11", len(rings), ok)
+	}
+	for r, c := range rings {
+		if c != (RGB{R: uint8(r)}) {
+			t.Errorf("ring %d = %v, want R %d", r, c, r)
+		}
+	}
+
+	frame[l.At(5, 3)] = RGB{G: 1} // one column differs
+	if _, ok := ringColors("H6022", frame); ok {
+		t.Error("a row of two colors was sent as rings")
+	}
+	if _, ok := ringColors("H6046", make([]RGB, 20)); ok {
+		t.Error("the bars were sent as rings")
+	}
+}
