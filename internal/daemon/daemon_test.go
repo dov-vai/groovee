@@ -476,3 +476,47 @@ func TestRepickSameModeWhileOn(t *testing.T) {
 		t.Errorf("pipeline started %d times, want 1", n)
 	}
 }
+
+// Brightness changes land from several goroutines at once. The tray hears
+// them one at a time, and the last status it hears is the one that stands.
+func TestStatusAnnouncementsArriveInOrder(t *testing.T) {
+	d := New()
+	d.status = []DeviceStatus{{IP: ipA}}
+	var (
+		mu               sync.Mutex
+		last             []DeviceStatus
+		inside, overlaps int
+	)
+	d.OnStatus(func(s []DeviceStatus) {
+		mu.Lock()
+		inside++
+		if inside > 1 {
+			overlaps++
+		}
+		mu.Unlock()
+		time.Sleep(time.Millisecond) // a tray redrawing its menu
+		mu.Lock()
+		inside--
+		last = s
+		mu.Unlock()
+	})
+
+	var wg sync.WaitGroup
+	for pct := 1; pct <= 40; pct++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			d.brightnessChanged(ipA, pct)
+		}()
+	}
+	wg.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if overlaps != 0 {
+		t.Errorf("the tray heard %d announcements while still handling another", overlaps)
+	}
+	if want := d.Status(); !reflect.DeepEqual(last, want) {
+		t.Errorf("the tray last heard %+v, but the status is %+v", last, want)
+	}
+}

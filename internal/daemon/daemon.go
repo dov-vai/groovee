@@ -60,6 +60,13 @@ type Daemon struct {
 	lights        lights
 	sessionEvents func(context.Context) (<-chan session.Event, error)
 
+	// notifyMu serializes the status announcements, which come from Run's loop
+	// and from brightness changes on other goroutines: held from taking the
+	// snapshot until onStatus has heard it, so the tray hears them in order and
+	// the last one it hears is the latest status. Taken before mu, never while
+	// holding it.
+	notifyMu sync.Mutex
+
 	// mu guards the fields the tray and windows read from their own goroutines.
 	// It is never held while waiting on a pipeline.
 	mu         sync.Mutex
@@ -464,6 +471,8 @@ func (d *Daemon) Status() []DeviceStatus {
 // The status already known is handed over at once, since the first reads may
 // have happened before f was registered.
 func (d *Daemon) OnStatus(f func([]DeviceStatus)) {
+	d.notifyMu.Lock()
+	defer d.notifyMu.Unlock()
 	d.mu.Lock()
 	d.onStatus = f
 	known := slices.Clone(d.status)
@@ -475,6 +484,8 @@ func (d *Daemon) OnStatus(f func([]DeviceStatus)) {
 // changed. Runs on Run's goroutine, after anything that may change a mode, the
 // power switch or the set of devices.
 func (d *Daemon) publishStatus() {
+	d.notifyMu.Lock()
+	defer d.notifyMu.Unlock()
 	d.mu.Lock()
 	brightness := map[string]int{}
 	for _, s := range d.status {
@@ -490,10 +501,10 @@ func (d *Daemon) publishStatus() {
 	}
 	changed := !slices.Equal(next, d.status)
 	d.status = next
-	notify := d.onStatus
+	notify, snap := d.onStatus, slices.Clone(next)
 	d.mu.Unlock()
 	if changed && notify != nil {
-		notify(slices.Clone(next))
+		notify(snap)
 	}
 }
 
@@ -579,6 +590,7 @@ func (d *Daemon) RefreshBrightness() {
 // brightnessChanged records a device's new level and announces it: to the
 // tray, and to open GUI windows over the local channel.
 func (d *Daemon) brightnessChanged(ip string, percent int) {
+	d.notifyMu.Lock()
 	d.mu.Lock()
 	changed := false
 	for i := range d.status {
@@ -589,11 +601,12 @@ func (d *Daemon) brightnessChanged(ip string, percent int) {
 	}
 	ch, notify, snap := d.channel, d.onStatus, slices.Clone(d.status)
 	d.mu.Unlock()
-	if ch != nil {
-		ch.Broadcast(ipc.Message{Type: ipc.TypeBrightness, IP: ip, Brightness: percent})
-	}
 	if changed && notify != nil {
 		notify(snap)
+	}
+	d.notifyMu.Unlock()
+	if ch != nil {
+		ch.Broadcast(ipc.Message{Type: ipc.TypeBrightness, IP: ip, Brightness: percent})
 	}
 }
 
