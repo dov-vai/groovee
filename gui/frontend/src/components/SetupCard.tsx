@@ -30,7 +30,8 @@ import { InfoTip, SectionHeading, cx } from "./ui";
 // Where the lights are: a small drawing of the screen with every piece of every
 // device in the setup on the side it physically sits. Drag a piece to another
 // side; click it to pick its device (the one the rest of the window edits);
-// right-click it, or use the ⋮ at its top right, for its settings, which also hold what
+// right-click it, or use the ⋮ at its top right, for its settings (without
+// picking it), which also hold what
 // can be done to the device itself. Video samples the screen by this;
 // reversing a piece also turns its audio fill around.
 //
@@ -375,10 +376,9 @@ export function SetupCard({
                 const own = setup.find((s) => s.device.ip === device.ip)!;
                 const isOn = powers[device.ip] !== false;
                 const deviceName = nameOf(device, product);
-                const openMenu = () => {
-                  onSelect(device.ip);
-                  setOpenKey(item.key);
-                };
+                // Opening a menu doesn't pick the device: only a plain click
+                // does. The menu acts on its own device, by its address.
+                const openMenu = () => setOpenKey(item.key);
                 return (
                   <PlacedPiece
                     isDragged={drag?.key === item.key}
@@ -437,10 +437,7 @@ export function SetupCard({
                 device={device}
                 name={name}
                 onClose={() => setOpenKey((cur) => (cur === key ? null : cur))}
-                onMenu={() => {
-                  onSelect(device.ip);
-                  setOpenKey(key);
-                }}
+                onMenu={() => setOpenKey(key)}
                 onSelect={() => onSelect(device.ip)}
               >
                 <div className="flex w-64 flex-col gap-1">

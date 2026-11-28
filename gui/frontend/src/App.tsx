@@ -155,15 +155,18 @@ export default function App() {
     setChosenIp(ip);
   }, []);
   // Typing an address changes where a device is; a device already at that
-  // address is selected instead of duplicated.
+  // address is left as it is rather than duplicated. The selection follows
+  // the device only if it was the selected one: a device's menu can be opened
+  // without selecting it.
   const changeAddress = useCallback(
     (from: string, d: DeviceAddress) => {
+      const wasSelected = (cur: string) => selectedDevice(cfgRef.current, cur)?.ip === from;
       if (d.ip !== from && cfgRef.current?.devices.some((x) => x.ip === d.ip)) {
-        setChosenIp(d.ip);
+        setChosenIp((cur) => (wasSelected(cur) ? d.ip : cur));
         return;
       }
+      setChosenIp((cur) => (wasSelected(cur) ? d.ip : cur));
       setCfg((c) => c && editDevice(c, from, (cur) => moveTo(cur, d.ip, d.model)));
-      setChosenIp(d.ip);
     },
     [],
   );
