@@ -5,7 +5,7 @@ import { DeviceList, type Discovery } from "./DeviceList";
 import { ManualAddress } from "./ManualAddress";
 import { CollapsibleSection, SectionHeading } from "./ui";
 
-// The + Add button of the My setup card: what is on this network, each found
+// The + Add button of the Your setup card: what is on this network, each found
 // device with a + that adds it to the setup, and the typed address for when a
 // scan can't see the device.
 

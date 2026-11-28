@@ -4,7 +4,7 @@ import type { Device } from "../api";
 import { DeviceIcon, useProduct } from "./DeviceIcon";
 
 // The list of what discovery found, each with a + that adds it to the setup, or
-// "Added" once it is there. It appears in two places — the My setup card's Add
+// "Added" once it is there. It appears in two places — the Your setup card's Add
 // popover and the connect screen — so it owns no state of its own.
 
 export interface Discovery {

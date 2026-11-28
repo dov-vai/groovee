@@ -1,10 +1,12 @@
-import { useState } from "react";
-import { Button, Spinner, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import type { ReactNode } from "react";
+import { Button, Separator, Spinner, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import type { PieceInfo, Placement, Side } from "../config";
+import { useBlink } from "../hooks/useBlink";
 import { InfoTip, SwitchRow } from "./ui";
 
 // What opens when you click a piece in the setup card: where it sits, which way
-// it's turned, and a way to find it on the real device.
+// it's turned, and a way to find it on the real device. Below a divider come
+// the actions of the device the piece belongs to (children).
 
 const SIDES: { id: Side; label: string }[] = [
   { id: "left", label: "Left" },
@@ -21,6 +23,7 @@ export function PieceMenu({
   onChange,
   onBlink,
   isLastOn,
+  children,
 }: {
   piece: PieceInfo;
   subtitle: string;
@@ -31,22 +34,10 @@ export function PieceMenu({
   onSide: (side: Side) => void;
   onChange: (patch: Partial<Placement>) => void;
   onBlink: () => Promise<void>;
+  /** The device's own actions, in their own section. */
+  children?: ReactNode;
 }) {
-  const [blinking, setBlinking] = useState(false);
-  const [blinkError, setBlinkError] = useState("");
-  // A failure is shown here, by the button that caused it, rather than in the
-  // window's banner far from where you're looking.
-  const blink = async () => {
-    setBlinking(true);
-    setBlinkError("");
-    try {
-      await onBlink();
-    } catch (e) {
-      setBlinkError(`Couldn't blink: ${e}`);
-    } finally {
-      setBlinking(false);
-    }
-  };
+  const blink = useBlink(onBlink);
 
   return (
     <div className="flex w-64 flex-col gap-1">
@@ -113,16 +104,23 @@ export function PieceMenu({
       <Button
         className="mt-2"
         isDisabled={placement.off}
-        isPending={blinking}
+        isPending={blink.blinking}
         size="sm"
         variant="outline"
-        onPress={() => void blink()}
+        onPress={blink.run}
       >
-        {blinking && <Spinner color="current" size="sm" />}
+        {blink.blinking && <Spinner color="current" size="sm" />}
         Blink this light
       </Button>
       {placement.off && <p className="text-xs text-muted">This light is switched off.</p>}
-      {blinkError && <p className="text-xs text-danger">{blinkError}</p>}
+      {blink.error && <p className="text-xs text-danger">{blink.error}</p>}
+
+      {children && (
+        <>
+          <Separator className="my-2" />
+          {children}
+        </>
+      )}
     </div>
   );
 }

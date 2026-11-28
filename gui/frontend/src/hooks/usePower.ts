@@ -65,7 +65,7 @@ export function usePower(ip: string): Power {
 /** How long a failed read waits before its one retry. */
 const RETRY_MS = 1000;
 
-/** Whether each device is switched on, for the My setup tiles: one read per
+/** Whether each device is switched on, for the Your setup drawing: one read per
  *  address once `ready` (a scan holds :4002, which reads bind too), then the
  *  daemon's announcements, and everything again when the window regains focus.
  *  An address not in the map is unknown.

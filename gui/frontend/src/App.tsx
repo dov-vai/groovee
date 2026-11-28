@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PowerIcon, SunIcon } from "@phosphor-icons/react";
 import { Alert, Button, Card, Spinner } from "@heroui/react";
 import {
-  blinkDevice,
   defaultDevice,
   loadConfig,
   onClosing,
@@ -17,7 +16,6 @@ import { usePower, usePowers } from "./hooks/usePower";
 import { useDiscovery } from "./hooks/useDiscovery";
 import { useZoom } from "./hooks/useZoom";
 import { ConnectScreen } from "./components/ConnectScreen";
-import { MySetup } from "./components/MySetup";
 import { SetupCard } from "./components/SetupCard";
 import { SaveStatus } from "./components/SaveStatus";
 import { SettingsModal } from "./components/SettingsModal";
@@ -35,7 +33,7 @@ import { TopBar } from "./components/TopBar";
 // way the tray's scroll-to-dim does. See hooks/useBrightness.
 //
 // Discovery lives here rather than in the lists because two screens show the
-// same results — the connect screen and My setup's Add popover — and the window
+// same results — the connect screen and Your setup's Add popover — and the window
 // should only scan once when it opens.
 
 /** The branches of a device's settings a panel can patch. */
@@ -313,24 +311,20 @@ export default function App() {
         <ConnectScreen discovery={discovery} onAdd={addDevice} onRescan={onRescan} />
       ) : (
         <>
-          <MySetup
+          <SetupCard
             devices={cfg.devices}
             discovery={discovery}
             powers={powers}
             selectedIp={selected.ip}
             onAdd={addDevice}
-            onBlink={(ip, model, layout) => void blinkDevice(ip, model, layout).catch(() => {})}
             onChangeAddress={changeAddress}
+            onPlacementChange={(ip, placement) =>
+              setCfg((c) => c && editDevice(c, ip, (d) => ({ ...d, placement })))
+            }
             onRemove={removeDevice}
             onRename={renameDevice}
             onRescan={onRescan}
             onSelect={setChosenIp}
-          />
-
-          <SetupCard
-            device={selected}
-            layout={selected.layout}
-            onPlacementChange={(placement) => editSelected((d) => ({ ...d, placement }))}
           />
 
           <Card className="mb-3.5 flex-row items-center gap-3 px-4 py-2.5">

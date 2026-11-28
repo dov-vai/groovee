@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Card, Popover } from "@heroui/react";
-import { blinkPiece, pieces as fetchPieces, type Product } from "../api";
+import {
+  blinkDevice,
+  blinkPiece,
+  pieces as fetchPieces,
+  loadProducts,
+  productFor,
+  type Product,
+} from "../api";
 import {
   resolvePlacements,
+  type DeviceAddress,
   type DeviceSettings,
   type LayoutConfig,
   type PieceInfo,
@@ -11,15 +19,22 @@ import {
 } from "../config";
 // The tray's white silhouette of the logo, the same file the daemon embeds.
 import logoUrl from "../../../../assets/tray.png";
-import { useProduct } from "./DeviceIcon";
+import { AddDevice } from "./AddDevice";
+import { DeviceActions } from "./DeviceActions";
+import type { Discovery } from "./DeviceList";
 import { PieceMenu } from "./PieceMenu";
 import { PiecePicture } from "./PiecePicture";
-import { InfoTip, SectionHeading, cx } from "./ui";
+import { InfoTip, PlayingDot, SectionHeading, cx } from "./ui";
 
-// Where the lights are: a small drawing of the screen with each piece of the
-// device on the side it physically sits. Drag a piece to another side, or click
-// it for its settings. Video samples the screen by this; reversing a piece
-// also turns its audio fill around.
+// Where the lights are: a small drawing of the screen with every piece of every
+// device in the setup on the side it physically sits. Drag a piece to another
+// side, or click it to pick its device (the one the rest of the window edits)
+// and open its settings, which also hold what can be done to the device itself.
+// Video samples the screen by this; reversing a piece also turns its audio fill
+// around.
+//
+// Each device's mode is written under its first piece, so every light can be
+// read without picking it.
 //
 // Dragging is done with plain pointer events, not the browser's drag and drop:
 // WebKitGTK never sends the release after a native drop, so the next click in
@@ -37,8 +52,46 @@ const DRAG_THRESHOLD = 5;
 
 const isHorizontal = (side: Side) => side === "above" || side === "below";
 
-interface Drag {
+/** What a device is doing, in a word. */
+const modeLabel = (d: DeviceSettings): string => {
+  switch (d.mode) {
+    case "video":
+      return "Video";
+    case "audio":
+      return "Audio";
+    case "scene":
+      return d.scene?.name || "Scene";
+    case "music":
+      return "Music";
+    case "color":
+      return "Color";
+    case "diy":
+      return "DIY";
+    default:
+      return "Off";
+  }
+};
+
+/** The device a piece's menu belongs to: its name, else the catalog's, with
+ *  the model. */
+const subtitleOf = (d: DeviceSettings, product: Product | undefined) => {
+  const name = d.name || product?.name;
+  return name ? `${name} (${d.model})` : d.model;
+};
+
+/** One piece of one device, as drawn. */
+interface Placed {
+  /** Unique across the setup: the device's address and the piece's index. */
+  key: string;
+  device: DeviceSettings;
+  product: Product | undefined;
+  piece: PieceInfo;
   index: number;
+  placement: Placement;
+}
+
+interface Drag {
+  key: string;
   over: Side | undefined;
 }
 
@@ -51,17 +104,71 @@ const sideAt = (x: number, y: number) =>
   (document.elementFromPoint(x, y)?.closest("[data-side]")?.getAttribute("data-side") ??
     undefined) as Side | undefined;
 
+/** The device catalog, once loaded. */
+function useCatalog(): Map<string, Product> | undefined {
+  const [catalog, setCatalog] = useState<Map<string, Product>>();
+  useEffect(() => {
+    let live = true;
+    void loadProducts().then((all) => live && setCatalog(all));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return catalog;
+}
+
+/** Each device's pieces by address, following its model and layout override
+ *  as edited. A device keeps showing its last pieces while new ones load. */
+function usePiecesByDevice(devices: DeviceSettings[]): Record<string, PieceInfo[]> {
+  const [byIp, setByIp] = useState<Record<string, PieceInfo[]>>({});
+  // Stands in for the devices: an edit that doesn't change what the pieces
+  // depend on (a placement, a mode) shouldn't refetch.
+  const wanted = JSON.stringify(devices.map((d) => [d.ip, d.model, d.layout ?? null]));
+  useEffect(() => {
+    let live = true;
+    const list = JSON.parse(wanted) as [string, string, LayoutConfig | null][];
+    for (const [ip, model, layout] of list) {
+      void fetchPieces(model, layout ?? undefined).then(
+        (p) => live && setByIp((cur) => ({ ...cur, [ip]: p })),
+      );
+    }
+    return () => {
+      live = false;
+    };
+  }, [wanted]);
+  return byIp;
+}
+
 export function SetupCard({
-  device,
-  layout,
+  devices,
+  selectedIp,
+  powers,
+  discovery,
+  onSelect,
+  onAdd,
+  onRescan,
   onPlacementChange,
+  onRename,
+  onChangeAddress,
+  onRemove,
 }: {
-  device: DeviceSettings;
-  layout: LayoutConfig | undefined;
-  onPlacementChange: (placement: Placement[]) => void;
+  devices: DeviceSettings[];
+  selectedIp: string;
+  /** Whether each device is switched on; unknown (absent) counts as on. */
+  powers: Record<string, boolean | undefined>;
+  discovery: Discovery;
+  onSelect: (ip: string) => void;
+  onAdd: (ip: string, model: string) => void;
+  onRescan: () => void;
+  /** Writes the placement of the device at ip, and only that device's. */
+  onPlacementChange: (ip: string, placement: Placement[]) => void;
+  /** An empty name clears it. */
+  onRename: (ip: string, name: string) => void;
+  onChangeAddress: (ip: string, to: DeviceAddress) => void;
+  onRemove: (ip: string) => void;
 }) {
-  const product = useProduct(device.model);
-  const [pieces, setPieces] = useState<PieceInfo[]>([]);
+  const catalog = useCatalog();
+  const piecesByIp = usePiecesByDevice(devices);
   const [drag, setDrag] = useState<Drag | null>(null);
   // The floating piece is moved straight through the DOM: redrawing the card on
   // every pointer move made dragging choppy. React only hears about the drag
@@ -70,35 +177,53 @@ export function SetupCard({
   const pointer = useRef({ x: 0, y: 0 });
   // Set when a drag ends, so the release doesn't also open the piece's menu.
   const justDragged = useRef(false);
-  // Which piece's menu is open. It lives here, not in the piece, because
-  // choosing another Side moves the piece into another slot, which rebuilds it:
-  // a menu kept inside the piece would close and drop keyboard focus.
-  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  // Which piece's menu is open, by Placed key. It lives here, not in the piece,
+  // because choosing another Side moves the piece into another slot, which
+  // rebuilds it: a menu kept inside the piece would close and drop focus.
+  const [openKey, setOpenKey] = useState<string | null>(null);
 
-  // The pieces follow the model and the layout override as edited.
-  const layoutKey = JSON.stringify(layout ?? null);
-  useEffect(() => {
-    let live = true;
-    void fetchPieces(device.model, layout).then((p) => live && setPieces(p));
-    return () => {
-      live = false;
+  // Every device's pieces with where they sit: devices in config order, each
+  // device's pieces in its own order, so pieces sharing a slot keep their places.
+  const setup = devices.map((device) => {
+    const pieces = piecesByIp[device.ip] ?? [];
+    return {
+      device,
+      pieces,
+      product: catalog && productFor(catalog, device.model),
+      placements: resolvePlacements(pieces, device.placement),
     };
-    // layoutKey stands in for layout: a new object with the same contents
-    // shouldn't refetch.
-  }, [device.model, layoutKey]);
+  });
+  const placed: Placed[] = setup.flatMap(({ device, pieces, product, placements }) =>
+    pieces.map((piece, index) => ({
+      key: `${device.ip}:${index}`,
+      device,
+      product,
+      piece,
+      index,
+      placement: placements[index],
+    })),
+  );
+  // With one device it's always the selected one, so marking it says nothing.
+  const markSelected = devices.length > 1;
 
-  const placements = resolvePlacements(pieces, device.placement);
-  // Every edit writes every piece's placement, so what's saved is what's shown.
-  const edit = (i: number, patch: Partial<Placement>) =>
-    onPlacementChange(placements.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  // Every edit writes every piece's placement of that device, so what's saved
+  // is what's shown.
+  const edit = (ip: string, i: number, patch: Partial<Placement>) => {
+    const own = setup.find((s) => s.device.ip === ip);
+    if (!own) return;
+    onPlacementChange(
+      ip,
+      own.placements.map((p, j) => (j === i ? { ...p, ...patch } : p)),
+    );
+  };
   // Moving to a side lays a piece flat above or below the screen when it can,
   // and stands it up at the sides; the menu can override that afterwards.
-  const moveTo = (i: number, side: Side) =>
-    edit(i, { side, lying: pieces[i].canLie && isHorizontal(side) });
+  const moveTo = ({ device, piece, index }: Placed, side: Side) =>
+    edit(device.ip, index, { side, lying: piece.canLie && isHorizontal(side) });
 
   // A press on a piece becomes a drag once the pointer has moved a little;
   // until then it's a click, which opens the piece's menu.
-  const startPress = (index: number, e: React.PointerEvent) => {
+  const startPress = (item: Placed, e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const x0 = e.clientX;
     const y0 = e.clientY;
@@ -113,7 +238,7 @@ export function SetupCard({
       if (!dragging || side !== over) {
         dragging = true;
         over = side;
-        setDrag({ index, over });
+        setDrag({ key: item.key, over });
       }
     };
     const end = (ev: PointerEvent) => {
@@ -123,7 +248,7 @@ export function SetupCard({
       if (!dragging) return;
       const side = ev.type === "pointerup" ? sideAt(ev.clientX, ev.clientY) : undefined;
       // Back onto its own side is no move: keep whatever orientation was set.
-      if (side && side !== placements[index].side) moveTo(index, side);
+      if (side && side !== item.placement.side) moveTo(item, side);
       setDrag(null);
       justDragged.current = true;
       setTimeout(() => (justDragged.current = false), 0);
@@ -133,13 +258,26 @@ export function SetupCard({
     window.addEventListener("pointercancel", end);
   };
 
-  const subtitle = product ? `${product.name} (${device.model})` : device.model;
+  // Checked against the list, which a model or layout change during the drag
+  // could shorten.
+  const dragged = drag && placed.find((p) => p.key === drag.key);
 
   return (
     <Card className="mb-3.5 p-4">
       <SectionHeading
         action={
-          <InfoTip>Drag a light to the side of the screen it sits on. Click it for its settings.</InfoTip>
+          <div className="flex items-center gap-2">
+            <InfoTip>
+              Drag a light to the side of the screen it sits on. Click it to pick its device and
+              for its settings.
+            </InfoTip>
+            <AddDevice
+              addedIps={devices.map((d) => d.ip)}
+              discovery={discovery}
+              onAdd={onAdd}
+              onRescan={onRescan}
+            />
+          </div>
         }
       >
         Your setup
@@ -156,13 +294,16 @@ export function SetupCard({
           <div className="h-1.5 w-16 rounded-full bg-border" />
         </div>
         {SLOTS.map(({ side, area }) => {
+          const here = placed.filter((p) => p.placement.side === side);
           // An empty slot above or below stays small but never changes size:
           // growing it when a drag starts would shift the card under the cursor.
-          const empty = isHorizontal(side) && !placements.some((p) => p.side === side);
+          const empty = isHorizontal(side) && here.length === 0;
           return (
             <div
               className={cx(
-                "flex items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
+                // Wraps above and below, where the slot is only as wide as the
+                // screen; the side slots grow outwards instead.
+                "flex flex-wrap items-center justify-center gap-1 rounded-lg border-[1.5px] border-dashed border-transparent transition-colors",
                 empty ? "h-8" : "min-h-12",
                 area,
                 drag !== null && "border-border",
@@ -171,56 +312,74 @@ export function SetupCard({
               data-side={side}
               key={side}
             >
-              {pieces.map(
-                (piece, i) =>
-                  placements[i].side === side && (
-                    <PieceButton
-                      isDragged={drag?.index === i}
-                      key={i}
-                      model={device.model}
+              {here.map((item) => {
+                const { device, product, piece, index, placement } = item;
+                const own = setup.find((s) => s.device.ip === device.ip)!;
+                const isOn = powers[device.ip] !== false;
+                const deviceName = device.name || product?.name || device.model;
+                return (
+                  <PieceButton
+                    isDragged={drag?.key === item.key}
+                    isOpen={openKey === item.key}
+                    isSelected={markSelected && device.ip === selectedIp}
+                    key={item.key}
+                    label={`${deviceName}: ${piece.name} settings`}
+                    mode={index === 0 && <ModeLabel device={device} isOn={isOn} />}
+                    model={device.model}
+                    piece={piece}
+                    placement={placement}
+                    product={product}
+                    onOpenChange={(open) => {
+                      if (open && justDragged.current) return;
+                      if (open) onSelect(device.ip);
+                      setOpenKey((cur) => (open ? item.key : cur === item.key ? null : cur));
+                    }}
+                    onPointerDown={(e) => startPress(item, e)}
+                  >
+                    <PieceMenu
+                      isLastOn={
+                        own.pieces.filter((p, j) => p.canSwitch && !own.placements[j].off)
+                          .length <= 1
+                      }
                       piece={piece}
-                      placement={placements[i]}
-                      product={product}
-                      isOpen={openIndex === i}
-                      onOpenChange={(open) => {
-                        if (open && justDragged.current) return;
-                        setOpenIndex((cur) => (open ? i : cur === i ? null : cur));
-                      }}
-                      onPointerDown={(e) => startPress(i, e)}
+                      placement={placement}
+                      subtitle={subtitleOf(device, product)}
+                      onBlink={() => blinkPiece(device.ip, device.model, device.layout, index)}
+                      onChange={(patch) => edit(device.ip, index, patch)}
+                      onSide={(s) => moveTo(item, s)}
                     >
-                      <PieceMenu
-                        isLastOn={
-                          pieces.filter((p, j) => p.canSwitch && !placements[j].off).length <= 1
-                        }
-                        piece={piece}
-                        placement={placements[i]}
-                        subtitle={subtitle}
-                        onBlink={() => blinkPiece(device.ip, device.model, layout, i)}
-                        onChange={(patch) => edit(i, patch)}
-                        onSide={(s) => moveTo(i, s)}
+                      <DeviceActions
+                        device={device}
+                        productName={product?.name}
+                        onBlink={() => blinkDevice(device.ip, device.model, device.layout)}
+                        onChangeAddress={(to) => onChangeAddress(device.ip, to)}
+                        onRemove={() => {
+                          setOpenKey(null);
+                          onRemove(device.ip);
+                        }}
+                        onRename={(name) => onRename(device.ip, name)}
                       />
-                    </PieceButton>
-                  ),
-              )}
+                    </PieceMenu>
+                  </PieceButton>
+                );
+              })}
             </div>
           );
         })}
       </div>
 
       {/* The piece follows the pointer while it's dragged. */}
-      {/* Checked against the lists, which a model or layout change during
-          the drag could shorten. */}
-      {drag && pieces[drag.index] && placements[drag.index] && (
+      {dragged && (
         <div
           className="pointer-events-none fixed top-0 left-0 z-50 opacity-90"
           ref={ghost}
           style={{ transform: ghostAt(pointer.current) }}
         >
           <PieceFace
-            model={device.model}
-            piece={pieces[drag.index]}
-            placement={placements[drag.index]}
-            product={product}
+            model={dragged.device.model}
+            piece={dragged.piece}
+            placement={dragged.placement}
+            product={dragged.product}
           />
         </div>
       )}
@@ -228,44 +387,73 @@ export function SetupCard({
   );
 }
 
-// A piece's picture with its name under it.
+/** A device's mode in a word, with the playing dot while it plays; dimmed
+ *  while the device is switched off. */
+function ModeLabel({ device, isOn }: { device: DeviceSettings; isOn: boolean }) {
+  return (
+    <span
+      className={cx(
+        "flex max-w-24 items-center gap-1 text-[0.6875rem] font-medium text-foreground transition-opacity",
+        !isOn && "opacity-50",
+      )}
+    >
+      <span className="truncate">{modeLabel(device)}</span>
+      {device.mode !== "off" && isOn && <PlayingDot />}
+    </span>
+  );
+}
+
+// A piece's picture with its name under it, and its device's mode under that
+// when it's the device's first piece.
 function PieceFace({
   model,
   product,
   piece,
   placement,
+  mode,
 }: {
   model: string;
   product: Product | undefined;
   piece: PieceInfo;
   placement: Placement;
+  mode?: ReactNode;
 }) {
   return (
     <span className="flex flex-col items-center gap-1.5">
       <PiecePicture model={model} piece={piece} placement={placement} product={product} />
-      <span className="text-[0.6875rem] whitespace-nowrap text-muted">{piece.name}</span>
+      <span className="flex flex-col items-center gap-0.5">
+        <span className="text-[0.6875rem] whitespace-nowrap text-muted">{piece.name}</span>
+        {mode}
+      </span>
     </span>
   );
 }
 
 // A placed piece: a button that opens its menu, and the handle a drag starts
-// from.
+// from. The selected device's pieces wear the accent ring selected controls
+// wear elsewhere.
 function PieceButton({
+  label,
   model,
   product,
   piece,
   placement,
+  mode,
   isDragged,
+  isSelected,
   isOpen,
   onOpenChange,
   onPointerDown,
   children,
 }: {
+  label: string;
   model: string;
   product: Product | undefined;
   piece: PieceInfo;
   placement: Placement;
+  mode: ReactNode;
   isDragged: boolean;
+  isSelected: boolean;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onPointerDown: (e: React.PointerEvent) => void;
@@ -274,14 +462,21 @@ function PieceButton({
   return (
     <Popover isOpen={isOpen} onOpenChange={onOpenChange}>
       <Popover.Trigger
-        aria-label={`${piece.name} settings`}
+        aria-label={label}
         className={cx(
           "cursor-grab touch-none rounded-lg px-1.5 py-1 outline-none select-none transition-colors hover:bg-default focus-visible:ring-2 focus-visible:ring-accent",
+          isSelected && "bg-accent/10 ring-1 ring-accent",
           isDragged && "opacity-40",
         )}
         onPointerDown={onPointerDown}
       >
-        <PieceFace model={model} piece={piece} placement={placement} product={product} />
+        <PieceFace
+          mode={mode}
+          model={model}
+          piece={piece}
+          placement={placement}
+          product={product}
+        />
       </Popover.Trigger>
       <Popover.Content placement="bottom">
         <Popover.Arrow />
