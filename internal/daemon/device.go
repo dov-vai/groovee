@@ -32,6 +32,12 @@ type device struct {
 	// resume leave it so. Picking something to play clears it; it isn't
 	// stored, so a daemon restart forgets it.
 	userOff bool
+	// gaveUp is set while the pipeline has given up by itself (a declined
+	// screen share): lock, unlock and session settings leave it down, since
+	// starting it again would only put the share dialog up unasked. A change
+	// to the device, a cleared monitor (both reach apply) or switching it on
+	// clear it.
+	gaveUp bool
 }
 
 // sessionState is what the session says about running devices: the person's
@@ -50,9 +56,10 @@ func newDevice(d *Daemon, cfg config.DeviceConfig) *device {
 func (dev *device) running() bool { return dev.cancel != nil }
 
 // wantRun reports whether the device's pipeline belongs running now: the
-// session allows it and the person hasn't switched the lights off.
+// session allows it, the person hasn't switched the lights off and it hasn't
+// given up.
 func (dev *device) wantRun(s sessionState) bool {
-	return !dev.userOff && shouldRun(dev.cfg, s.prefs, s.locked, s.sleeping)
+	return !dev.userOff && !dev.gaveUp && shouldRun(dev.cfg, s.prefs, s.locked, s.sleeping)
 }
 
 // begin starts a device just added to the set, if the session allows it.
@@ -65,6 +72,7 @@ func (dev *device) begin(s sessionState) {
 // apply takes next into the device: into the running pipeline, which takes
 // what it can live, or by restarting it when it can't.
 func (dev *device) apply(next config.DeviceConfig, s sessionState) {
+	dev.gaveUp = false // something changed for it: worth another try
 	if !dev.userOff {
 		// A piece switched on or off: whatever plays, it's one command.
 		oldMask, _ := dev.cfg.PieceMask()
@@ -115,7 +123,7 @@ func (dev *device) power(on bool, s sessionState) {
 		dev.lightsOn = false
 		return
 	}
-	dev.userOff = false
+	dev.userOff, dev.gaveUp = false, false
 	if !drivesLights(dev.cfg) {
 		// Mode off runs nothing that would switch them on, so do it here.
 		if err := dev.d.setPower(dev.cfg, true); err != nil {
@@ -261,12 +269,13 @@ type ending struct {
 // ended drops the handles of a pipeline that gave up by itself (it only does
 // that when retrying is pointless, e.g. a declined screen share), so the
 // device doesn't go on believing something is running and skip restarting it
-// later.
+// later, and marks it as having given up until something changes for it.
 func (dev *device) ended(done chan struct{}) {
 	if dev.done != done {
 		return // already stopped, and maybe started again since
 	}
 	dev.pipeline, dev.cancel, dev.done = nil, nil, nil
+	dev.gaveUp = true
 }
 
 // powerSettle is how long the device is given to finish switching on before the

@@ -285,21 +285,43 @@ func TestChangedAudioSourceRestartsAudioDevicesOnly(t *testing.T) {
 	}
 }
 
-// A device whose pipeline gave up by itself (a declined share) no longer counts
-// as running, so a later change can start it again, while the other device
-// carries on.
-func TestDeclinedDeviceIsDroppedFromRunning(t *testing.T) {
-	cfg := setup(lightBar(ipA, "audio"), lightBar(ipB, "video"))
-	r := newRig(t, cfg, func(r *rig) { r.of(ipB).declineFirst = true })
+// A device whose pipeline gave up by itself (a declined share) stays down
+// through session changes, which would only put the share dialog up again
+// unasked; a change to the device or a cleared monitor starts it again. The
+// other device carries on throughout.
+func TestDeclinedDeviceWaitsForAChange(t *testing.T) {
+	a, b := lightBar(ipA, "audio"), lightBar(ipB, "video")
+	cfg := setup(a, b)
+	cfg.Capture.RestoreToken = "monitor-1"
+	r := newRig(t, cfg, func(r *rig) { r.of(ipB).declines = 2 })
 	defer r.stop()
 	waitFor(t, "device B declined", func() bool { return r.of(ipB).starts.Load() == 1 })
 	time.Sleep(100 * time.Millisecond) // for the daemon to hear it ended
 
-	cfg.Session.OnExit = config.OnExitIgnore // a session change re-syncs every device
+	// A session settings change re-syncs every device, and so does an unlock.
+	cfg.Session.OnLock = config.OnLockIgnore
+	cfg.Session.OnExit = config.OnExitIgnore
 	r.save(t, cfg)
-	waitFor(t, "device B started again", func() bool { return r.of(ipB).running.Load() == 1 })
-	if r.of(ipA).starts.Load() != 1 {
-		t.Error("device A restarted, want it left running")
+	r.d.Reload()
+	r.event(session.Locked)
+	r.event(session.Unlocked)
+	r.d.Reload() // after the events, so they have been handled
+	time.Sleep(100 * time.Millisecond)
+	if n := r.of(ipB).starts.Load(); n != 1 {
+		t.Fatalf("declined device B started %d times across session changes, want 1", n)
+	}
+
+	b.Video.Smoothing = 300
+	cfg.Devices = []config.DeviceConfig{a, b}
+	r.save(t, cfg)
+	waitFor(t, "device B retried after its config changed", func() bool { return r.of(ipB).starts.Load() == 2 })
+	time.Sleep(100 * time.Millisecond) // declined again; for the daemon to hear it
+
+	cfg.Capture.RestoreToken = ""
+	r.save(t, cfg)
+	waitFor(t, "device B running after the monitor was cleared", func() bool { return r.of(ipB).running.Load() == 1 })
+	if n := r.of(ipA).starts.Load(); n != 1 {
+		t.Errorf("device A started %d times, want it left running", n)
 	}
 }
 
@@ -346,7 +368,7 @@ func (f fakeLights) SetPieces(dev config.DeviceConfig, mask byte) error {
 type tally struct {
 	starts, running, applies atomic.Int32
 	blinks                   chan []int
-	declineFirst             bool // the first start fails as a declined share
+	declines                 int32 // the first this many starts fail as a declined share
 }
 
 // runs holds a tally per device.
@@ -376,7 +398,7 @@ type fakePipeline struct {
 }
 
 func (p fakePipeline) Run(ctx context.Context) error {
-	if n := p.t.starts.Add(1); n == 1 && p.t.declineFirst {
+	if n := p.t.starts.Add(1); n <= p.t.declines {
 		return screen.ErrDeclined
 	}
 	p.t.running.Add(1)
