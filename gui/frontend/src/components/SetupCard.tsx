@@ -30,7 +30,7 @@ import { InfoTip, SectionHeading, cx } from "./ui";
 // Where the lights are: a small drawing of the screen with every piece of every
 // device in the setup on the side it physically sits. Drag a piece to another
 // side; click it to pick its device (the one the rest of the window edits);
-// right-click it, or use the ⋮ under it, for its settings, which also hold what
+// right-click it, or use the ⋮ at its top right, for its settings, which also hold what
 // can be done to the device itself. Video samples the screen by this;
 // reversing a piece also turns its audio fill around.
 //
@@ -381,16 +381,9 @@ export function SetupCard({
                     piece={piece}
                     placement={placement}
                     product={product}
-                    tag={
-                      <span className="flex items-center gap-0.5">
-                        <ModeLabel device={device} isOn={isOn} />
-                        <MenuButton
-                          isOpen={openKey === item.key}
-                          label={`${deviceName}: ${piece.name} menu`}
-                          onPress={openMenu}
-                        />
-                      </span>
-                    }
+                    menuLabel={`${deviceName}: ${piece.name} menu`}
+                    tag={<ModeLabel device={device} isOn={isOn} />}
+                    onMenu={openMenu}
                     onClick={() => !justDragged.current && onSelect(device.ip)}
                     onContextMenu={openMenu}
                     onClose={() => setOpenKey((cur) => (cur === item.key ? null : cur))}
@@ -513,7 +506,7 @@ function DeviceLabel({
 }) {
   const spot = useRef<HTMLDivElement>(null);
   return (
-    <div className="flex items-center gap-0.5" ref={spot}>
+    <div className="relative" ref={spot}>
       <button
         aria-label={name}
         aria-pressed={isSelected}
@@ -570,8 +563,10 @@ const MenuDialog = ({ children }: { children: ReactNode }) => (
   <Popover.Dialog className="max-h-[inherit] overflow-y-auto p-3">{children}</Popover.Dialog>
 );
 
-/** The ⋮ that opens a menu from the drawing: small, to fit beside a label,
- *  and a real button, so the menu can be reached without a mouse. */
+/** The ⋮ that opens a menu from the drawing: small, on the top-right corner of
+ *  what it belongs to (whose wrapper is relative) so it hangs off the edge
+ *  rather than over the picture, and a real button, so the menu can be reached
+ *  without a mouse. */
 function MenuButton({
   label,
   isOpen,
@@ -586,21 +581,22 @@ function MenuButton({
       aria-expanded={isOpen}
       aria-haspopup="dialog"
       aria-label={label}
-      className="grid size-5 shrink-0 place-items-center rounded text-muted outline-none transition-colors hover:bg-default hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"
+      className="absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full bg-surface text-muted outline-none transition-colors hover:bg-default hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"
       type="button"
       onClick={onPress}
     >
-      <DotsThreeVerticalIcon weight="bold" />
+      <DotsThreeVerticalIcon size="0.75rem" weight="bold" />
     </button>
   );
 }
 
 // A placed piece: a button that picks its device and the handle a drag starts
-// from, with what sits under it (tag) and its menu, which opens beside the
-// whole spot. The selected device's pieces wear the accent ring selected
+// from, with the ⋮ on its top-right corner, what sits under it (tag), and its
+// menu, which opens beside the whole spot. The selected device's pieces wear the accent ring selected
 // controls wear elsewhere.
 function PlacedPiece({
   label,
+  menuLabel,
   menuPlacement,
   model,
   product,
@@ -612,11 +608,13 @@ function PlacedPiece({
   isOpen,
   onClick,
   onContextMenu,
+  onMenu,
   onClose,
   onPointerDown,
   children,
 }: {
   label: string;
+  menuLabel: string;
   menuPlacement: (typeof MENU_PLACEMENT)[Side];
   model: string;
   product: Product | undefined;
@@ -628,6 +626,7 @@ function PlacedPiece({
   isOpen: boolean;
   onClick: () => void;
   onContextMenu: () => void;
+  onMenu: () => void;
   onClose: () => void;
   onPointerDown: (e: React.PointerEvent) => void;
   children: ReactNode;
@@ -635,24 +634,27 @@ function PlacedPiece({
   const spot = useRef<HTMLDivElement>(null);
   return (
     <div className="flex flex-col items-center gap-0.5" ref={spot}>
-      <button
-        aria-label={label}
-        aria-pressed={isSelected}
-        className={cx(
-          "cursor-grab touch-none rounded-lg px-1.5 py-1 outline-none select-none transition-colors hover:bg-default focus-visible:ring-2 focus-visible:ring-accent",
-          isSelected && "bg-accent/10 ring-1 ring-accent",
-          isDragged && "opacity-40",
-        )}
-        type="button"
-        onClick={onClick}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onContextMenu();
-        }}
-        onPointerDown={onPointerDown}
-      >
-        <PieceFace model={model} piece={piece} placement={placement} product={product} />
-      </button>
+      <div className="relative">
+        <button
+          aria-label={label}
+          aria-pressed={isSelected}
+          className={cx(
+            "cursor-grab touch-none rounded-lg px-1.5 py-1 outline-none select-none transition-colors hover:bg-default focus-visible:ring-2 focus-visible:ring-accent",
+            isSelected && "bg-accent/10 ring-1 ring-accent",
+            isDragged && "opacity-40",
+          )}
+          type="button"
+          onClick={onClick}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onContextMenu();
+          }}
+          onPointerDown={onPointerDown}
+        >
+          <PieceFace model={model} piece={piece} placement={placement} product={product} />
+        </button>
+        <MenuButton isOpen={isOpen} label={menuLabel} onPress={onMenu} />
+      </div>
       {tag}
       <Popover isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
         <Popover.Content placement={menuPlacement} triggerRef={spot}>
