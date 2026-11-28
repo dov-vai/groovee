@@ -38,7 +38,7 @@ help:
 	@echo "  disable     stop+disable it for the current user"
 	@echo "  uninstall   remove installed files"
 	@echo "Android (needs gomobile, the Android SDK and NDK):"
-	@echo "  android         build the debug APK (Go library, phone frontend, app)"
+	@echo "  android         build the APK (Go library, phone frontend, app)"
 	@echo "  android-install build it, then install it on the phone with adb"
 	@echo "Checks:"
 	@echo "  test / vet / clean"
@@ -60,7 +60,8 @@ daemon: build
 
 # --- Android app ---
 # The Go side is bound with gomobile into libs/groovee.aar, the phone frontend
-# is built into the app's assets, and Gradle packs both into a debug APK.
+# is built into the app's assets, and Gradle packs both into a release APK
+# (shrunk by R8, signed with the debug key: it's sideloaded, not published).
 ANDROID_NDK_HOME ?= $(HOME)/Android/Sdk/ndk/29.0.13599879
 
 android-aar:
@@ -73,10 +74,10 @@ android-web:
 	cd gui/frontend && npm run build:mobile
 
 android: android-aar android-web
-	cd mobile/android && ./gradlew assembleDebug
+	cd mobile/android && ./gradlew assembleRelease
 
 android-install: android
-	adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+	adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
 
 # --- release builds ---
 release: release-cli release-gui

@@ -19,6 +19,20 @@ android {
         // The Go library is built for arm64 only.
         ndk { abiFilters += "arm64-v8a" }
     }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // Sideloaded only: the debug key lets it install over a debug
+            // build without losing the saved lights.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
 }
 
 dependencies {
