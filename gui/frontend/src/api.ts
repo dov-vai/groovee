@@ -206,7 +206,7 @@ function normalize(c: config.Config): AppConfig {
   };
 }
 
-function normalizeDevice(c: config.DeviceConfig): DeviceSettings {
+export function normalizeDevice(c: config.DeviceConfig): DeviceSettings {
   const th = c.audio.bassBounce.theme ?? {};
   return {
     ip: c.ip ?? "",

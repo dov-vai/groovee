@@ -13,3 +13,12 @@ go.work.sum
 .vscode/
 *.swp
 .DS_Store
+
+# Android app build outputs
+mobile/android/app/src/main/assets/web/
+mobile/android/app/libs/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/local.properties
+mobile/android/.kotlin/
