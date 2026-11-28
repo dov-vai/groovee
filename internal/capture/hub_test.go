@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
@@ -88,17 +89,20 @@ func (o *screenOpener) calls() int {
 	return len(o.fpses)
 }
 
+// bg is the context of a caller that never gives up.
+var bg = context.Background()
+
 func noAudio(string) (Recording, error) { return nil, errors.New("no audio in this test") }
 
 func TestScreenSharedByLeases(t *testing.T) {
 	o := &screenOpener{}
 	h := NewHubWith(o.open, noAudio, nil)
 
-	a, err := h.Screen(30)
+	a, err := h.Screen(bg, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := h.Screen(30)
+	b, err := h.Screen(bg, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,11 +129,11 @@ func TestScreenReopensForHigherFPS(t *testing.T) {
 	o := &screenOpener{}
 	h := NewHubWith(o.open, noAudio, nil)
 
-	slow, err := h.Screen(15)
+	slow, err := h.Screen(bg, 15)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fast, err := h.Screen(30)
+	fast, err := h.Screen(bg, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +153,7 @@ func TestScreenReopensForHigherFPS(t *testing.T) {
 	}
 
 	// A lower rate shares what's open rather than reopening.
-	shared, err := h.Screen(15)
+	shared, err := h.Screen(bg, 15)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +175,7 @@ func TestScreenDeclinedReachesEveryWaiter(t *testing.T) {
 	errs := make(chan error, 2)
 	for range 2 {
 		go func() {
-			_, err := h.Screen(30)
+			_, err := h.Screen(bg, 30)
 			errs <- err
 		}()
 	}
@@ -199,7 +203,7 @@ func TestScreenReportsToken(t *testing.T) {
 	h := NewHubWith(o.open, noAudio, func(tok string) { heard = append(heard, tok) })
 	h.SetRestoreToken("t1")
 
-	l, err := h.Screen(30)
+	l, err := h.Screen(bg, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,14 +212,14 @@ func TestScreenReportsToken(t *testing.T) {
 	}
 	l.Release()
 
-	l, err = h.Screen(30)
+	l, err = h.Screen(bg, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
 	l.Release()
 
 	h.SetRestoreToken("")
-	l, err = h.Screen(30)
+	l, err = h.Screen(bg, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,11 +301,11 @@ func TestAudioSharedAndClosedOnLastRelease(t *testing.T) {
 	h := NewHubWith((&screenOpener{}).open, openAudio, nil)
 	h.SetAudioSource("mic")
 
-	a, err := h.Audio()
+	a, err := h.Audio(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := h.Audio()
+	b, err := h.Audio(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +339,7 @@ func TestScreenLowerFPSSharesDuringFailedReopen(t *testing.T) {
 	o := &screenOpener{}
 	h := NewHubWith(o.open, noAudio, nil)
 
-	slow, err := h.Screen(15)
+	slow, err := h.Screen(bg, 15)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +351,7 @@ func TestScreenLowerFPSSharesDuringFailedReopen(t *testing.T) {
 	o.mu.Unlock()
 	fastErr := make(chan error, 1)
 	go func() {
-		_, err := h.Screen(30)
+		_, err := h.Screen(bg, 30)
 		fastErr <- err
 	}()
 	deadline := time.Now().Add(2 * time.Second)
@@ -365,7 +369,7 @@ func TestScreenLowerFPSSharesDuringFailedReopen(t *testing.T) {
 	}
 	shared := make(chan result, 1)
 	go func() {
-		l, err := h.Screen(15)
+		l, err := h.Screen(bg, 15)
 		shared <- result{l, err}
 	}()
 	var r result
@@ -401,7 +405,7 @@ func TestAudioReopensAfterTheRecordingEnds(t *testing.T) {
 	}
 	h := NewHubWith((&screenOpener{}).open, openAudio, nil)
 
-	old, err := h.Audio()
+	old, err := h.Audio(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +414,7 @@ func TestAudioReopensAfterTheRecordingEnds(t *testing.T) {
 		t.Fatal("the lease's feed stayed open after the recording ended")
 	}
 
-	fresh, err := h.Audio()
+	fresh, err := h.Audio(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +450,7 @@ func TestScreenReopensAfterTheCaptureEnds(t *testing.T) {
 	o := &screenOpener{}
 	h := NewHubWith(o.open, noAudio, nil)
 
-	old, err := h.Screen(30)
+	old, err := h.Screen(bg, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +461,7 @@ func TestScreenReopensAfterTheCaptureEnds(t *testing.T) {
 		t.Fatal("the lease never heard that its capture ended")
 	}
 
-	fresh, err := h.Screen(30)
+	fresh, err := h.Screen(bg, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,5 +487,61 @@ func TestScreenReopensAfterTheCaptureEnds(t *testing.T) {
 	fresh.Release()
 	if n := o.opened[1].closeCount(); n != 1 {
 		t.Fatalf("fresh capture closed %d times after the last release, want 1", n)
+	}
+}
+
+// A caller waiting on someone else's open (the share dialog still up) gives up
+// when its context does, rather than holding its stop until the dialog is
+// answered. Only the caller doing the open waits on it.
+func TestWaiterGivesUpWithItsContext(t *testing.T) {
+	release := make(chan struct{})
+	audioOpens := make(chan struct{}, 2)
+	openAudio := func(string) (Recording, error) {
+		audioOpens <- struct{}{}
+		<-release
+		return newFakeRecording(), nil
+	}
+	o := &screenOpener{release: release}
+	h := NewHubWith(o.open, openAudio, nil)
+	defer close(release)
+
+	for _, tt := range []struct {
+		name  string
+		lease func(context.Context) error
+		ready func() bool
+	}{
+		{"screen", func(ctx context.Context) error {
+			_, err := h.Screen(ctx, 30)
+			return err
+		}, func() bool { return o.calls() > 0 }},
+		{"audio", func(ctx context.Context) error {
+			_, err := h.Audio(ctx)
+			return err
+		}, func() bool { return len(audioOpens) > 0 }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			go tt.lease(bg) // the opener, blocked on the dialog
+			deadline := time.Now().Add(2 * time.Second)
+			for !tt.ready() {
+				if time.Now().After(deadline) {
+					t.Fatal("the open never started")
+				}
+				time.Sleep(time.Millisecond)
+			}
+
+			ctx, cancel := context.WithCancel(bg)
+			waited := make(chan error, 1)
+			go func() { waited <- tt.lease(ctx) }()
+			time.Sleep(20 * time.Millisecond) // let it start waiting
+			cancel()
+			select {
+			case err := <-waited:
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("cancelled waiter got %v, want context.Canceled", err)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("the cancelled waiter is still waiting on the open")
+			}
+		})
 	}
 }

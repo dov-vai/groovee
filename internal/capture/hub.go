@@ -5,6 +5,7 @@
 package capture
 
 import (
+	"context"
 	"errors"
 	"sync"
 
@@ -64,6 +65,17 @@ type opening struct {
 	err  error // set before done closes
 }
 
+// wait waits for the open to finish and returns its error, or ctx's if ctx
+// ends first.
+func (op *opening) wait(ctx context.Context) error {
+	select {
+	case <-op.done:
+		return op.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // NewHub returns a hub over the real screen portal and parec. onToken, if not
 // nil, hears each restore token the portal issues.
 func NewHub(onToken func(string)) *Hub {
@@ -106,7 +118,11 @@ type ScreenLease struct {
 // Screen leases the screen cast, captured at least fps frames a second. A rate
 // above the open capture's reopens it at that rate with the current token, which
 // restores the share without a dialog; a lower one shares what is open.
-func (h *Hub) Screen(fps int) (*ScreenLease, error) {
+//
+// A caller arriving while another's open is in flight waits for its result,
+// giving up with ctx.Err() if ctx ends first. The caller doing the open waits
+// on the portal, ctx or not: the dialog can't be withdrawn.
+func (h *Hub) Screen(ctx context.Context, fps int) (*ScreenLease, error) {
 	h.mu.Lock()
 	for {
 		if h.closed {
@@ -129,9 +145,8 @@ func (h *Hub) Screen(fps int) (*ScreenLease, error) {
 		}
 		if op := h.screenOpen; op != nil {
 			h.mu.Unlock()
-			<-op.done
-			if op.err != nil {
-				return nil, op.err
+			if err := op.wait(ctx); err != nil {
+				return nil, err
 			}
 			h.mu.Lock()
 			continue // it may have opened below the rate this caller wants
@@ -262,8 +277,9 @@ type AudioLease struct {
 	release sync.Once
 }
 
-// Audio leases the shared recording of the current source.
-func (h *Hub) Audio() (*AudioLease, error) {
+// Audio leases the shared recording of the current source. Like Screen, a
+// caller waiting on another's open gives up when ctx ends.
+func (h *Hub) Audio(ctx context.Context) (*AudioLease, error) {
 	h.mu.Lock()
 	for {
 		if h.closed {
@@ -272,9 +288,8 @@ func (h *Hub) Audio() (*AudioLease, error) {
 		}
 		if op := h.audioOpen; op != nil {
 			h.mu.Unlock()
-			<-op.done
-			if op.err != nil {
-				return nil, op.err
+			if err := op.wait(ctx); err != nil {
+				return nil, err
 			}
 			h.mu.Lock()
 			continue

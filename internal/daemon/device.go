@@ -357,10 +357,11 @@ func (dev *device) supervise(ctx context.Context, p pipeline, cfg config.DeviceC
 	}
 }
 
-// stop cancels the running pipeline and waits for its cleanup.
-func (dev *device) stop() {
+// stop cancels the running pipeline and waits for its cleanup, reporting
+// false when it gave up waiting and left the pipeline unwinding on its own.
+func (dev *device) stop() bool {
 	if dev.cancel == nil {
-		return
+		return true
 	}
 	started := time.Now()
 	dev.cancel()
@@ -371,13 +372,16 @@ func (dev *device) stop() {
 	// of it — with nothing in the log to say why. Abandoning the goroutine risks
 	// a stale pipeline briefly talking to the device over its replacement, which
 	// is a far better failure than a daemon frozen until it's killed.
+	stopped := true
 	select {
 	case <-dev.done:
 		log.Printf("%s: stopped in %s", dev.cfg.IP, time.Since(started).Round(time.Millisecond))
 	case <-time.After(stopTimeout):
 		log.Printf("%s: still unwinding after %s, carrying on without it", dev.cfg.IP, stopTimeout)
+		stopped = false
 	}
 	dev.pipeline, dev.cancel, dev.done = nil, nil, nil
+	return stopped
 }
 
 // stopTimeout is how long a cancelled pipeline gets to shut down before the

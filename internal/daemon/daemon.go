@@ -732,7 +732,11 @@ func (d *Daemon) applyConfig(cfg config.Config) {
 	recapture := map[string]bool{}
 	for ip, dev := range d.devices {
 		if tokenCleared && dev.cfg.Mode == "video" || sourceChanged && dev.cfg.Mode == "audio" {
-			dev.stop()
+			if !dev.stop() {
+				// Its lease goes back only once it unwinds, so the capture may
+				// not close in between and the restarts share it as it was.
+				log.Printf("%s: still unwinding; the old capture may stay in use", ip)
+			}
 			recapture[ip] = true
 		}
 	}

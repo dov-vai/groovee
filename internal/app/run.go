@@ -26,8 +26,8 @@ import (
 // Captures lends out the screen cast and audio recording that every device's
 // pipeline shares. *capture.Hub is one.
 type Captures interface {
-	Screen(fps int) (*capture.ScreenLease, error)
-	Audio() (*capture.AudioLease, error)
+	Screen(ctx context.Context, fps int) (*capture.ScreenLease, error)
+	Audio(ctx context.Context) (*capture.AudioLease, error)
 }
 
 // Pipeline is the sync pipeline for one device. Run streams it; Apply takes a
@@ -140,7 +140,7 @@ func (p *Pipeline) runVideo(ctx context.Context, cfg config.DeviceConfig, c gove
 
 	// The capture is shared with the other devices and runs at least at this
 	// rate, which is why a change to it restarts.
-	lease, err := p.caps.Screen(v.FPS)
+	lease, err := p.caps.Screen(ctx, v.FPS)
 	if err != nil {
 		return err
 	}
@@ -178,7 +178,7 @@ func (p *Pipeline) runAudio(ctx context.Context, cfg config.DeviceConfig, c gove
 
 	// Every audio effect reads the same bass meter, so analyze the shared
 	// recording once and let the effect choose how to render it.
-	lease, err := p.caps.Audio()
+	lease, err := p.caps.Audio(ctx)
 	if err != nil {
 		return err
 	}
