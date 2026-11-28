@@ -48,6 +48,15 @@ const SLOTS: { side: Side; area: string }[] = [
   { side: "below", area: "col-start-2 row-start-3" },
 ];
 
+/** Which way a piece's menu opens from its slot: toward the screen, where the
+ *  window has the most room. It flips if there isn't any. */
+const MENU_PLACEMENT = {
+  left: "right",
+  right: "left",
+  above: "bottom",
+  below: "top",
+} as const satisfies Record<Side, string>;
+
 /** How far the pointer moves before a press on a piece becomes a drag, in px. */
 const DRAG_THRESHOLD = 5;
 
@@ -329,6 +338,7 @@ export function SetupCard({
                     isSelected={markSelected && device.ip === selectedIp}
                     key={item.key}
                     label={`${deviceName}: ${piece.name}`}
+                    menuPlacement={MENU_PLACEMENT[side]}
                     model={device.model}
                     piece={piece}
                     placement={placement}
@@ -362,6 +372,9 @@ export function SetupCard({
                     >
                       <DeviceActions
                         device={device}
+                        // With one piece, the piece's own Blink already
+                        // blinks the whole device.
+                        hasBlink={own.pieces.length !== 1}
                         productName={product?.name}
                         onBlink={() => blinkDevice(device.ip, device.model, device.layout)}
                         onChangeAddress={(to) => onChangeAddress(device.ip, to)}
@@ -435,6 +448,14 @@ function PieceFace({
   );
 }
 
+/** A menu's contents, scrolling inside the popover's box. React Aria clamps
+ *  the popover (the outer element) to the room the window has, writing its
+ *  max-height inline; the dialog takes that same limit and scrolls, so a long
+ *  menu (the address form open) never spills past the box or off the window. */
+const MenuDialog = ({ children }: { children: ReactNode }) => (
+  <Popover.Dialog className="max-h-[inherit] overflow-y-auto p-3">{children}</Popover.Dialog>
+);
+
 /** The ⋮ that opens a menu from the drawing: small, to fit beside a label,
  *  and a real button, so the menu can be reached without a mouse. */
 function MenuButton({
@@ -466,6 +487,7 @@ function MenuButton({
 // controls wear elsewhere.
 function PlacedPiece({
   label,
+  menuPlacement,
   model,
   product,
   piece,
@@ -481,6 +503,7 @@ function PlacedPiece({
   children,
 }: {
   label: string;
+  menuPlacement: (typeof MENU_PLACEMENT)[Side];
   model: string;
   product: Product | undefined;
   piece: PieceInfo;
@@ -518,9 +541,9 @@ function PlacedPiece({
       </button>
       {tag}
       <Popover isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <Popover.Content placement="bottom" triggerRef={spot}>
+        <Popover.Content placement={menuPlacement} triggerRef={spot}>
           <Popover.Arrow />
-          <Popover.Dialog className="p-3">{children}</Popover.Dialog>
+          <MenuDialog>{children}</MenuDialog>
         </Popover.Content>
       </Popover>
     </div>

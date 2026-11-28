@@ -17,6 +17,7 @@ type Panel = "rename" | "address";
 
 export function DeviceActions({
   device,
+  hasBlink = true,
   productName,
   onBlink,
   onRename,
@@ -24,6 +25,8 @@ export function DeviceActions({
   onRemove,
 }: {
   device: DeviceSettings;
+  /** Off when the menu already blinks the device another way (its one piece). */
+  hasBlink?: boolean;
   /** The catalog's name for the model, shown when the device has none. */
   productName: string | undefined;
   onBlink: () => Promise<void>;
@@ -67,11 +70,15 @@ export function DeviceActions({
 
   return (
     <div className="-mx-1.5 flex flex-col">
-      <Action isPending={blink.blinking} onPress={blink.run}>
-        {blink.blinking && <Spinner color="current" size="sm" />}
-        Blink the whole device
-      </Action>
-      {blink.error && <p className="px-1.5 text-xs text-danger">{blink.error}</p>}
+      {hasBlink && (
+        <>
+          <Action isPending={blink.blinking} onPress={blink.run}>
+            {blink.blinking && <Spinner color="current" size="sm" />}
+            Blink the whole device
+          </Action>
+          {blink.error && <p className="px-1.5 text-xs text-danger">{blink.error}</p>}
+        </>
+      )}
       <Action onPress={() => setPanel("rename")}>Rename…</Action>
       <Action onPress={() => setPanel("address")}>Change address…</Action>
       <Action isDanger onPress={onRemove}>
