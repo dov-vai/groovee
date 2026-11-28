@@ -185,6 +185,8 @@ export interface Features {
   /** Segments that take a static color of their own; 0 = whole device only. */
   segmentColors: number;
   diyStyles: DIYStyle[];
+  /** Whether the model plays combos of DIY styles (the lamp plays one). */
+  diyCombos: boolean;
 }
 
 export interface DIYStyle {

@@ -122,6 +122,7 @@ export const features = async (model: string): Promise<Features> => {
     })),
     segmentColors: f.segmentColors ?? 0,
     diyStyles: (f.diyStyles ?? []).map((s) => ({ name: s.name, label: s.label })),
+    diyCombos: !!f.diy?.combos,
   };
 };
 export const setPower = App.SetPower;

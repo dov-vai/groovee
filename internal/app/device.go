@@ -126,8 +126,12 @@ func colorEffect(cfg config.Config) (n int, segs []govee.SegmentColor, err error
 
 // diyEffect builds the DIY effect cfg asks for on its device.
 func diyEffect(cfg config.Config) (govee.DIYEffect, error) {
-	known := govee.FeaturesFor(cfg.Device.Model).DIYStyles
-	e := govee.DIYEffect{Speed: cfg.DIY.Speed}
+	f := govee.FeaturesFor(cfg.Device.Model)
+	known := f.DIYStyles
+	if len(cfg.DIY.Effects) > 1 && !f.DIY.Combos {
+		return govee.DIYEffect{}, fmt.Errorf("%s plays one DIY style at a time", cfg.Device.Model)
+	}
+	e := govee.DIYEffect{Format: f.DIY, Speed: cfg.DIY.Speed}
 	for _, name := range cfg.DIY.Effects {
 		i := slices.IndexFunc(known, func(s govee.DIYStyle) bool { return s.Name == name })
 		if i < 0 {

@@ -42,7 +42,7 @@ const SIDE_LABEL: Record<Side, string> = { left: "left", above: "top", below: "b
 
 const pieceLabel = (p: PieceInfo, side: Side) => `${p.name} (${SIDE_LABEL[side]})`;
 
-const NO_FEATURES: Features = { musicPresets: [], segmentColors: 0, diyStyles: [] };
+const NO_FEATURES: Features = { musicPresets: [], segmentColors: 0, diyStyles: [], diyCombos: false };
 
 export function DevicePanel({
   cfg,
@@ -127,6 +127,7 @@ export function DevicePanel({
       panel: (
         <DIYPanel
           diy={cfg.diy}
+          combos={features.diyCombos}
           styles={features.diyStyles}
           onChange={(patch) => onEffectChange("diy", patch)}
         />

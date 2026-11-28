@@ -11,6 +11,7 @@ type Features struct {
 	SegmentColors int `json:"segmentColors"`
 	// DIYStyles are the styles DIY effects animate colors with.
 	DIYStyles []DIYStyle `json:"diyStyles"`
+	DIY       DIYFormat  `json:"diy"`
 }
 
 var features = map[string]Features{
@@ -38,6 +39,7 @@ var features = map[string]Features{
 			{Name: "snowFlake", Label: "Snow Flake", ID: 0x0b},
 			{Name: "aurora", Label: "Aurora", ID: 0x0d},
 		},
+		DIY: DIYFormat{Combos: true, Play: 0xe0},
 	},
 }
 
@@ -68,7 +70,10 @@ func KnownDIYStyle(name string) bool {
 // The H6022's Bluetooth traffic is encrypted, so its packets can't be read
 // from the Govee app; its music modes come from dvdavd/govee-lan-ha (MIT,
 // const.py MUSIC_MODES and api.py _music_mode_packets), and its color lists
-// were confirmed over the LAN on a real lamp (2026-11-28).
+// were confirmed over the LAN on a real lamp (2026-11-28). Its DIY styles
+// (the app's Simple DIY effects) are from the same project (scenes.py, the
+// 00-prefixed params; govee_scene.py simple_scene_packets), also confirmed
+// on the lamp: Breathe, Fire and Gleam played, and the speed took.
 func init() {
 	lampMode := func(name, label string, id, flag byte) MusicPreset {
 		return MusicPreset{Name: name, Label: label, ID: id, ColorList: true, ListFlag: flag}
@@ -84,6 +89,21 @@ func init() {
 			lampMode("dandelion", "Dandelion", 0x64, 0x01),
 			lampMode("meteorShower", "Meteor Shower", 0x65, 0x00),
 		},
+		// In the Govee app's order.
+		DIYStyles: []DIYStyle{
+			{Name: "breathe", Label: "Breathe", ID: 0x05},
+			{Name: "gradient", Label: "Gradient", ID: 0x00},
+			{Name: "fire", Label: "Fire", ID: 0x0f},
+			{Name: "rainbow", Label: "Rainbow", ID: 0x09},
+			{Name: "dream1", Label: "Dream1", ID: 0x0e, Variant: 0x0d},
+			{Name: "dream2", Label: "Dream2", ID: 0x0e, Variant: 0x0e},
+			{Name: "graffiti1", Label: "Graffiti1", ID: 0x52, Variant: 0x0d},
+			{Name: "graffiti2", Label: "Graffiti2", ID: 0x52, Variant: 0x0e},
+			{Name: "graffiti3", Label: "Graffiti3", ID: 0x52, Variant: 0x39},
+			{Name: "graffiti4", Label: "Graffiti4", ID: 0x52, Variant: 0x3a},
+			{Name: "gleam", Label: "Gleam", ID: 0x53},
+		},
+		DIY: DIYFormat{Play: 0x3d},
 	}
 }
 

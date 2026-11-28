@@ -412,6 +412,18 @@ export namespace config {
 
 export namespace govee {
 	
+	export class DIYFormat {
+	    combos: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DIYFormat(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.combos = source["combos"];
+	    }
+	}
 	export class DIYStyle {
 	    name: string;
 	    label: string;
@@ -466,6 +478,7 @@ export namespace govee {
 	    musicPresets: MusicPreset[];
 	    segmentColors: number;
 	    diyStyles: DIYStyle[];
+	    diy: DIYFormat;
 	
 	    static createFrom(source: any = {}) {
 	        return new Features(source);
@@ -476,6 +489,7 @@ export namespace govee {
 	        this.musicPresets = this.convertValues(source["musicPresets"], MusicPreset);
 	        this.segmentColors = source["segmentColors"];
 	        this.diyStyles = this.convertValues(source["diyStyles"], DIYStyle);
+	        this.diy = this.convertValues(source["diy"], DIYFormat);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
