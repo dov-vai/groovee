@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId = "io.github.dovvai.groovee"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 36 // 37+ will need Android's local-network permission for discovery and control
         versionCode = 1
         versionName = "1.0"
         // The Go library is built for arm64 only.

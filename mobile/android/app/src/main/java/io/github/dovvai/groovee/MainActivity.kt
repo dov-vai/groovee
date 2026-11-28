@@ -1,6 +1,8 @@
 package io.github.dovvai.groovee
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -55,6 +57,23 @@ class MainActivity : Activity() {
                     view: WebView,
                     request: WebResourceRequest,
                 ): WebResourceResponse? = assets.shouldInterceptRequest(request.url)
+
+                // Only the app's own pages load in here: GrooveeBridge reaches
+                // the lights, so no other page may ever get it. Anything else
+                // opens in the browser.
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean {
+                    val url = request.url
+                    if (url.scheme == "https" && url.host == APP_HOST) return false
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, url))
+                    } catch (_: ActivityNotFoundException) {
+                        // nothing to open it with: stay put
+                    }
+                    return true
+                }
             }
             addJavascriptInterface(JsBridge(), "GrooveeBridge")
         }
@@ -83,7 +102,7 @@ class MainActivity : Activity() {
         }
 
         setContentView(frame)
-        webView.loadUrl("https://appassets.androidplatform.net/assets/web/mobile.html")
+        webView.loadUrl("https://$APP_HOST/assets/web/mobile.html")
     }
 
     override fun onResume() {
@@ -100,6 +119,11 @@ class MainActivity : Activity() {
         calls.shutdown()
         webView.destroy()
         super.onDestroy()
+    }
+
+    private companion object {
+        /** Where WebViewAssetLoader serves the app's own files. */
+        const val APP_HOST = "appassets.androidplatform.net"
     }
 
     /** window.GrooveeBridge: the page's way into Go (see src/mobile/bridge.ts). */
